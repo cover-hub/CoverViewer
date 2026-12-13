@@ -1,0 +1,75 @@
+:root {
+  --bg: #111317;
+  --bg-2: #171a20;
+  --bg-3: #1f232b;
+  --bg-4: #2a2f39;
+  --line: #2c313b;
+  --text: #e6e8ec;
+  --text-2: #a9afbb;
+  --text-3: #6f7684;
+  --accent: #ff5c8a;
+  --accent-2: #ff7ea3;
+  --ok: #3ecf8e;
+  --warn: #f0b429;
+  --err: #ff6b6b;
+  --female: #ff7eb3;
+  --male: #5aa9ff;
+  --gold: #ffc94d;
+  --radius: 10px;
+  --sidebar: 76px;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Pretendard', 'Malgun Gothic', 'Segoe UI', system-ui, sans-serif;
+  font-size: 14px;
+  overflow: hidden;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: #343a46;
+  border-radius: 10px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.muted {
+  color: var(--text-2);
+}
+.small {
+  font-size: 12px;
+}
+.spacer {
+  flex: 1;
+}
+.err {
+  color: var(--err);
+}
+.ok-text {
+  color: var(--ok);
+}

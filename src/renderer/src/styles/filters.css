@@ -1,0 +1,112 @@
+/* ---------- 정렬·필터 ---------- */
+
+.filterbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 2px 0 12px;
+}
+.bar-label {
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+.inline-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.inline-field select {
+  padding: 5px 8px;
+}
+.seg-group {
+  display: flex;
+  background: var(--bg-3);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 2px;
+  gap: 2px;
+}
+.video-works-filters > .seg-group {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.seg-group button {
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+  padding: 5px 12px;
+  border-radius: 7px;
+  cursor: pointer;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.seg-group button:hover {
+  color: var(--text);
+}
+.seg-group button.on {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+.seg-group.sub button {
+  padding: 4px 10px;
+  font-size: 12.5px;
+}
+.seg-group.sub button.on {
+  background: var(--bg-4);
+  color: var(--accent);
+}
+.seg-count {
+  font-style: normal;
+  font-size: 11px;
+  opacity: 0.7;
+  margin-left: 2px;
+}
+.seg-group.icons button {
+  padding: 5px 8px;
+  display: grid;
+  place-items: center;
+}
+.seg-group.icons button.on {
+  background: var(--bg-4);
+}
+.size-dot {
+  display: block;
+  border-radius: 3px;
+  background: currentColor;
+  opacity: 0.8;
+}
+.size-dot.d0 {
+  width: 8px;
+  height: 11px;
+}
+.size-dot.d1 {
+  width: 11px;
+  height: 15px;
+}
+.size-dot.d2 {
+  width: 14px;
+  height: 19px;
+}
+.seg-group.icons button.on .size-dot {
+  color: var(--accent);
+  opacity: 1;
+}
+.chip-toggle {
+  border: 1px solid var(--line);
+  background: var(--bg-3);
+  color: var(--text-2);
+  border-radius: 16px;
+  padding: 4px 12px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.chip-toggle:hover {
+  color: var(--text);
+}
+.chip-toggle.on {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgb(255 92 138 / 10%);
+}

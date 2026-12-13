@@ -1,0 +1,126 @@
+/* ---------- 입력 요소 ---------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg-3);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn:hover:not(:disabled) {
+  background: var(--bg-4);
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.btn.small {
+  padding: 5px 10px;
+  font-size: 12.5px;
+}
+.btn.big {
+  padding: 11px 18px;
+  font-size: 15px;
+}
+.btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+.btn.primary:hover:not(:disabled) {
+  background: var(--accent-2);
+}
+.btn.danger:hover {
+  border-color: var(--err);
+  color: var(--err);
+}
+.btn.on {
+  color: var(--gold);
+  border-color: rgb(255 201 77 / 50%);
+}
+.btn.on-ok {
+  color: var(--ok);
+  border-color: rgb(62 207 142 / 50%);
+}
+.btn.ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-2);
+}
+.btn.ghost:hover {
+  color: var(--text);
+}
+.icon-btn {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  flex: none;
+}
+.icon-btn:hover {
+  background: var(--bg-4);
+  color: var(--text);
+}
+.icon-btn.on {
+  color: var(--gold);
+}
+.icon-btn.on-ok {
+  color: var(--ok);
+}
+.icon-btn.tiny {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+.icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+button.link {
+  border: 0;
+  background: transparent;
+  color: var(--accent-2);
+  cursor: pointer;
+  padding: 0;
+  margin-right: 10px;
+  text-align: left;
+}
+button.link:hover {
+  text-decoration: underline;
+}
+
+select,
+input[type='text'],
+input[type='password'],
+input:not([type]),
+textarea {
+  background: var(--bg-3);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 10px;
+  outline: none;
+}
+select:focus,
+input:focus,
+textarea:focus {
+  border-color: #4a5160;
+}
+label.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+label.check input {
+  accent-color: var(--accent);
+}

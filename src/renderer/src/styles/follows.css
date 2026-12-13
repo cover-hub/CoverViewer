@@ -1,0 +1,200 @@
+/* ---------- 배우 팔로우 ---------- */
+
+.nav-count.fresh {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+}
+.seg-new {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 700;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 7px;
+  background: var(--accent);
+  color: #fff;
+}
+.follow-on {
+  display: flex;
+  gap: 8px;
+}
+.follow-btn.on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.follow-people {
+  list-style: none;
+  margin: 0 0 18px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.follow-people li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 4px;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 28px;
+}
+.follow-people li.has-new {
+  border-color: var(--accent);
+}
+.fp-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+  padding: 4px 6px 4px 4px;
+  cursor: pointer;
+  text-align: left;
+}
+.fp-main img,
+.fp-noimg {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: top;
+  background: var(--bg-3);
+  display: grid;
+  place-items: center;
+  color: var(--text-3);
+}
+.fp-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+.fp-new {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: #fff;
+}
+.blur-thumbs .fp-main img {
+  filter: blur(8px);
+}
+.follow-news {
+  margin-bottom: 22px;
+}
+.follow-news-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0 10px;
+  font-size: 15px;
+}
+
+/* ---------- 보관함 › 정보 변경 (관심 작품의 바뀐 정보, WatchChanges) ---------- */
+
+.watch-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 10px;
+}
+.watch-kinds {
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.watch-empty {
+  max-width: 760px;
+}
+.watch-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.watch-list > li {
+  background: var(--bg-2);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+.watch-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: 13px;
+}
+.watch-code {
+  flex: none;
+  font-weight: 600;
+  color: var(--text);
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.watch-code:hover {
+  color: var(--accent-2);
+  text-decoration: underline;
+}
+.watch-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+.watch-why {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+.watch-tags {
+  flex: none;
+  display: flex;
+  gap: 4px;
+}
+.watch-tags em {
+  font-style: normal;
+  font-size: 11.5px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--bg-4);
+  color: var(--text);
+  white-space: nowrap;
+}
+.watch-toggle {
+  flex: none;
+}
+.watch-diff {
+  margin: 6px 0 2px;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.watch-diff th {
+  text-align: left;
+  font-weight: 400;
+  color: var(--text-3);
+  padding: 2px 14px 2px 0;
+  white-space: nowrap;
+  vertical-align: top;
+}
+.watch-diff td {
+  padding: 2px 6px;
+  vertical-align: top;
+}
+.watch-before {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+.watch-arrow {
+  color: var(--text-3);
+}
+.watch-after {
+  color: var(--text);
+}

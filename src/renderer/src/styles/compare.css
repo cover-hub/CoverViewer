@@ -1,0 +1,126 @@
+/* ---------- 보관함 › 비교함 (나란한 열) ---------- */
+
+.compare-scroll {
+  /* 창이 좁으면 표만 옆으로 밀린다 (화면 전체는 옆으로 밀리지 않게) */
+  overflow-x: auto;
+  max-width: 100%;
+  padding-bottom: 6px;
+}
+.compare-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  width: max(100%, calc(110px + var(--cols, 2) * 200px));
+}
+.compare-table th,
+.compare-table td {
+  vertical-align: top;
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.compare-table th.compare-label {
+  width: 110px;
+  color: var(--text-2);
+  font-weight: 500;
+  position: sticky;
+  left: 0;
+  background: var(--bg);
+  z-index: 1;
+}
+.compare-diff-mark {
+  display: block;
+  margin-top: 2px;
+  font-style: normal;
+  font-size: 11px;
+  color: var(--warn);
+}
+.compare-table tr.differs td.diff {
+  background: rgb(240 180 41 / 8%);
+}
+.compare-head {
+  font-weight: normal;
+}
+.compare-cover {
+  display: block;
+  width: 100%;
+  /* 표지가 화면을 다 차지하지 않게 (아래 줄을 바로 볼 수 있게) */
+  max-width: 170px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--bg-3);
+  cursor: pointer;
+  aspect-ratio: 0.71;
+}
+.compare-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: right center;
+  display: block;
+}
+/* 전체 표지 모드는 가로 표지를 자르지 않는다 */
+.compare-cover:has(img.mode-full) {
+  aspect-ratio: 1.49;
+  max-width: 260px;
+}
+.compare-cover img.mode-full {
+  object-fit: contain;
+  object-position: center;
+}
+.compare-code {
+  display: block;
+  margin-top: 8px;
+}
+.compare-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.45;
+  margin-top: 2px;
+}
+.compare-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 8px;
+}
+.compare-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.compare-item {
+  font-size: 12px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: rgb(240 180 41 / 16%);
+  color: var(--text);
+}
+.compare-item.common {
+  background: var(--bg-3);
+  color: var(--text-2);
+}
+
+/* 비교함에 담긴 것이 있으면 오른쪽 아래에 보이는 표시 */
+.compare-tray {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 44;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--bg-3);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px 10px 8px 14px;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 50%);
+}

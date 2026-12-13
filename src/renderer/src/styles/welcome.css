@@ -1,0 +1,146 @@
+/* ---------- 첫 화면 (데이터 받기) ---------- */
+
+.setup {
+  max-width: 720px;
+  margin: 40px auto;
+  padding: 32px 36px;
+  background: var(--bg-2);
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  color: var(--text-2);
+}
+.setup > svg {
+  color: var(--accent);
+}
+.setup h2 {
+  margin: 0;
+  color: var(--text);
+}
+.setup p {
+  margin: 0;
+  line-height: 1.7;
+}
+.setup b {
+  color: var(--text);
+}
+.setup-facts {
+  text-align: left;
+  margin: 4px 0;
+  line-height: 1.9;
+  font-size: 13px;
+}
+.row-btns {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.setup .job {
+  width: 100%;
+  text-align: left;
+}
+
+.job {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--bg-3);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-top: 6px;
+}
+.job-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.job-phase {
+  font-size: 11px;
+  border-radius: 5px;
+  padding: 1px 7px;
+  background: var(--bg-4);
+  color: var(--text-2);
+}
+.job-done .job-phase {
+  background: rgb(62 207 142 / 18%);
+  color: var(--ok);
+}
+.job-error .job-phase {
+  background: rgb(255 107 107 / 18%);
+  color: var(--err);
+}
+.job-error .job-msg {
+  color: #ffb3b3;
+}
+.job-msg {
+  flex: 1;
+  min-width: 0;
+}
+.progress {
+  height: 6px;
+  background: var(--bg-4);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.progress div {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.3s;
+}
+.progress.indeterminate div {
+  animation: slide 1.4s ease-in-out infinite;
+}
+@keyframes slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
+.job-indicator {
+  position: fixed;
+  left: calc(var(--sidebar) + 14px);
+  bottom: 14px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--bg-3);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 12px;
+  color: var(--text-2);
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 40%);
+}
+.job-indicator .spinner {
+  margin: 0;
+}
+.clip-prompt {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--bg-3);
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  padding: 10px 12px 10px 14px;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 50%);
+  max-width: min(560px, 70vw);
+}
+.clip-prompt span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -1,0 +1,215 @@
+/* 중복 정리: 남길 파일·자리 고르기, 계획, 중복 아님 목록, 정리 기록 (기본 모양은 videos.css의 .dup-*) */
+/* "바로 정리할 수 있는 것" 보기의 한꺼번에 정리 줄 */
+.dup-batch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  background: var(--bg-2);
+  border-radius: var(--radius);
+}
+.dup-group.editions {
+  outline: 1px dashed rgb(240 180 41 / 45%);
+}
+/* videos.css(.dup-files li)가 이 파일보다 뒤에 붙으므로 한 단계 더 좁혀 쓴다 */
+.dup-files.dup-files-pick li {
+  grid-template-columns: auto auto 52px minmax(0, 1fr) 80px auto auto;
+}
+.dup-files.dup-files-pick li.leave {
+  opacity: 0.72;
+}
+.dup-pick {
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  padding: 2px 7px 2px 4px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  color: var(--text-2);
+  cursor: pointer;
+  user-select: none;
+}
+.dup-pick input {
+  margin: 0;
+  accent-color: var(--ok);
+}
+.dup-pick.on {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+.dup-pick.place input {
+  accent-color: var(--accent);
+}
+.dup-pick.place.on {
+  border-color: var(--accent);
+  color: var(--accent-2);
+}
+.dup-ed {
+  font-size: 11px;
+  color: var(--warn);
+  border: 1px solid rgb(240 180 41 / 50%);
+  border-radius: 4px;
+  padding: 0 4px;
+  margin-right: 6px;
+}
+.dup-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.dup-meta > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dup-meta .ok-tag,
+.dup-meta .warn-tag {
+  margin: 0;
+}
+
+.dup-plan {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg-3);
+}
+.dup-opts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.dup-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.dup-final {
+  font-size: 12.5px;
+  color: var(--text);
+  background: var(--bg-4);
+  border-radius: 6px;
+  padding: 2px 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.dup-plan-lines {
+  margin: 6px 0 0;
+  padding-left: 16px;
+}
+.dup-plan-lines li {
+  margin: 2px 0;
+  word-break: break-all;
+}
+.dup-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.dup-notdup,
+.dup-log {
+  margin-top: 16px;
+}
+.dup-notdup summary {
+  cursor: pointer;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.dup-notdup ul,
+.dup-log > ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.dup-notdup li,
+.dup-log > ul > li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: var(--bg-2);
+}
+.dup-log > ul > li.undone {
+  opacity: 0.55;
+}
+.dup-log h3 {
+  font-size: 14px;
+  margin: 0 0 4px;
+}
+.dup-log .dl-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  font-size: 12.5px;
+}
+.dup-log details summary {
+  cursor: pointer;
+}
+.dup-log details ul {
+  margin: 4px 0 0;
+  padding-left: 14px;
+}
+
+/* 품번 없는 영상 묶음: 표지 대신 장면 썸네일을 나란히 (A·B·C는 아래 파일 줄의 글자와 같다) */
+.dup-group.nocode {
+  grid-template-columns: minmax(0, 1fr);
+}
+.dup-thumbs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 220px));
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.dup-thumb {
+  display: grid;
+  gap: 3px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 7px;
+  overflow: hidden;
+  background: var(--bg-3);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dup-thumb:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.dup-thumb.keep {
+  border-color: var(--ok);
+}
+.dup-thumb-cap {
+  padding: 0 6px 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.blur-thumbs .dup-thumb img {
+  filter: blur(14px);
+}
+.dup-letter {
+  display: inline-block;
+  margin-right: 4px;
+  color: var(--gold);
+}
+.dup-recovery {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--gold);
+}

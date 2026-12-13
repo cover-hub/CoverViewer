@@ -1,0 +1,17 @@
+/* 사이드바의 "번역 서버 지금 끄기" (서버가 켜져 있을 때만) */
+.translate-stop {
+  position: relative;
+  color: var(--ok);
+}
+.translate-stop .stop-mark {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--err);
+}
+.translate-stop:hover .stop-mark {
+  box-shadow: 0 0 0 2px var(--bg-2);
+}

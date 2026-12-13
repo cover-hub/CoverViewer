@@ -1,0 +1,32 @@
+/* 뷰어의 한국어 제목: 다시 번역 · 직접 고치기 */
+.ko-tools {
+  display: flex;
+  gap: 12px;
+  margin: 2px 0 4px;
+  font-size: 12px;
+}
+.ko-tools button.link {
+  color: var(--text-3);
+}
+.ko-tools button.link:hover:not(:disabled) {
+  color: var(--accent);
+}
+.ko-tools button.link:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.vp-title-ko .edited {
+  color: var(--accent);
+  font-weight: 500;
+  vertical-align: 2px;
+}
+.ko-edit textarea {
+  width: 100%;
+  resize: vertical;
+  font-size: 14px;
+  line-height: 1.5;
+  padding: 6px 8px;
+  background: var(--bg-3);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}

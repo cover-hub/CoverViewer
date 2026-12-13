@@ -1,0 +1,75 @@
+/* 내 평점: ■ 네 칸 (파일 이름의 ㅁ 개수). 즐겨찾기 ★(금색)와 헷갈리지 않게 네모·강조색 */
+.rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  vertical-align: middle;
+}
+.rating i,
+.rating button {
+  display: block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  border: 1.5px solid var(--text-3);
+  background: transparent;
+  padding: 0;
+}
+.rating i.on,
+.rating button.on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.rating.edit button {
+  width: 13px;
+  height: 13px;
+  cursor: pointer;
+}
+.rating.edit {
+  gap: 3px;
+  padding: 2px 3px;
+  border-radius: 5px;
+}
+.rating.edit:hover {
+  background: var(--bg-4);
+}
+.rating.busy {
+  opacity: 0.5;
+}
+
+/* 표지 카드 위 */
+.badge.badge-rating {
+  padding: 2px 5px;
+}
+.badge.badge-rating .rating i {
+  width: 7px;
+  height: 7px;
+  border-color: rgb(255 255 255 / 55%);
+}
+.badge.badge-rating .rating i.on {
+  background: var(--accent-2);
+  border-color: var(--accent-2);
+}
+
+/* 뷰어 내 파일: 재생 버튼 옆 */
+.mf-btns .rating.edit {
+  margin-right: 4px;
+}
+/* 영상 타일 아래 줄 */
+.tile-rating {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px 9px;
+  margin-top: -4px;
+}
+/* 검수 탭 "이름을 바꾼 기록"의 평점 기록 (접어 둔다) */
+.rename-log .rl-rating {
+  margin-top: 10px;
+}
+.rename-log .rl-rating summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  color: var(--text-2);
+  padding: 4px 0;
+}

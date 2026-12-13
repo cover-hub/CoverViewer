@@ -1,0 +1,10 @@
+node_modules/
+out/
+dist/
+*.log
+dist-next/
+tests/.tmp/
+data/
+data-dev/
+저장한 파일/
+tools/

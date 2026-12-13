@@ -1,0 +1,234 @@
+/* ---------- 한글 이름·제목 ---------- */
+
+.vp-title-ko {
+  margin: 0;
+  line-height: 1.55;
+  font-size: 15.5px;
+  font-weight: 600;
+}
+.vp-title-ko + .vp-title,
+.ko-title + .vp-title {
+  color: var(--text-2);
+  font-size: 13px;
+}
+.vp-translating {
+  margin: 0;
+}
+.person-wrap {
+  position: relative;
+}
+.person-edit {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  background: var(--bg-4);
+  border: 1px solid var(--line);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.person-wrap:hover .person-edit,
+.person-edit:focus-visible {
+  opacity: 1;
+}
+.name-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+.name-edit-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.name-edit-row input {
+  flex: 1;
+  min-width: 140px;
+}
+.entity-head .name-edit {
+  max-width: 560px;
+}
+.head-edit {
+  display: inline-grid;
+  margin-left: 6px;
+  vertical-align: middle;
+  color: var(--text-3);
+}
+.head-edit:hover {
+  color: var(--text);
+}
+.name-pair {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  margin-right: 10px;
+}
+.progress.live div {
+  background: linear-gradient(90deg, var(--accent), var(--accent-2), var(--accent));
+  background-size: 200% 100%;
+  animation: shimmer 2s linear infinite;
+}
+.nav-busy {
+  position: absolute;
+  top: 7px;
+  right: 14px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* 머리말의 "n편 중 m편 보유" (누르면 가진 작품만) */
+.owned-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+  border: 1px solid var(--line);
+  background: var(--bg-3);
+  color: var(--ok);
+  border-radius: 14px;
+  padding: 3px 10px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.owned-line:hover {
+  border-color: var(--ok);
+}
+.owned-line.on {
+  border-color: var(--ok);
+  background: rgb(62 207 142 / 12%);
+}
+.owned-line + .owned-line {
+  margin-left: 6px;
+}
+.terms-row {
+  align-items: flex-start;
+}
+.row-value.terms-box {
+  flex: 1;
+  min-width: 320px;
+  align-items: stretch;
+}
+.terms-box textarea {
+  width: 100%;
+  min-height: 90px;
+  font-family: inherit;
+  line-height: 1.5;
+  resize: vertical;
+}
+.terms-bad {
+  color: var(--err);
+}
+
+/* 내 용어집의 용어 변경 영향 (TermImpact): 원문마다 기존 번역 수, 펼치면 작품 목록 (직접 고친 제목은 표시) */
+.term-impact {
+  /* 긴 제목 줄(한 줄로 자름)이 설정 칸(여러 줄 세로 flex)의 너비를 넓히지 않게 칸 너비에 고정한다 */
+  width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-2);
+}
+.term-impact-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+.term-impact-list,
+.term-impact-works {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.term-impact-list > li + li {
+  margin-top: 2px;
+}
+.term-impact-term {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.term-impact-term:hover:not(:disabled) {
+  background: var(--bg-3);
+}
+.term-impact-term:disabled {
+  cursor: default;
+}
+.term-impact-change {
+  font-weight: 600;
+}
+.term-impact-count {
+  color: var(--text-2);
+}
+.term-impact-works {
+  margin: 2px 0 6px 14px;
+  max-height: 320px;
+  overflow: auto;
+}
+.term-impact-works li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 2px 4px;
+  font-size: 12.5px;
+}
+.term-impact-code {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.term-impact-code:hover {
+  color: var(--accent-2);
+  text-decoration: underline;
+}
+.term-impact-works .tag-mini {
+  flex: none;
+  margin-left: 0;
+  font-style: normal;
+  color: var(--warn);
+}
+.term-impact-ko {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.term-impact-ja {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}

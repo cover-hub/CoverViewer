@@ -1,0 +1,244 @@
+/* ---------- 보관함 › 내 목록 ---------- */
+
+.work-lists {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+/* 좁은 창: 목록 이름을 위에, 작품을 아래에 */
+@media (max-width: 900px) {
+  .work-lists {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.wl-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.wl-new,
+.wl-rename {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+.wl-new input,
+.wl-rename input {
+  flex: 1;
+  min-width: 0;
+}
+.wl-names {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+@media (max-width: 900px) {
+  .wl-names {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}
+.wl-names button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-2);
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+.wl-names button:hover {
+  background: var(--bg-3);
+}
+.wl-names button.on {
+  background: var(--bg-3);
+  border-color: var(--line);
+  color: var(--text);
+}
+.wl-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wl-main {
+  min-width: 0;
+}
+.wl-title {
+  margin: 0;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.wl-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.wl-row {
+  display: grid;
+  grid-template-columns: 28px 56px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--bg-2);
+}
+.wl-no {
+  color: var(--text-3);
+  font-size: 12px;
+  text-align: right;
+}
+.wl-cover {
+  width: 56px;
+  aspect-ratio: 0.71;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--bg-3);
+  cursor: pointer;
+}
+.wl-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: right center;
+  display: block;
+}
+.wl-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.wl-code {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  min-width: 0;
+}
+.wl-code strong {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.wl-row-title {
+  color: var(--text-2);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.wl-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 12px;
+}
+.wl-own.online {
+  color: var(--ok);
+}
+.wl-own.offline {
+  color: var(--warn);
+}
+.wl-own.none {
+  color: var(--text-3);
+}
+.wl-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.wl-row-actions {
+  display: flex;
+  gap: 2px;
+}
+/* 좁은 창: 줄의 단추를 아래로 */
+@media (max-width: 700px) {
+  .wl-row {
+    grid-template-columns: 22px 48px minmax(0, 1fr);
+  }
+  .wl-cover {
+    width: 48px;
+  }
+  .wl-row-actions {
+    grid-column: 2 / -1;
+    justify-content: flex-end;
+  }
+}
+
+/* 카드·뷰어의 "목록에 넣기" 작은 창 */
+.list-picker {
+  position: fixed;
+  z-index: 95;
+  width: 280px;
+  max-height: min(420px, calc(100vh - 16px));
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  background: var(--bg-3);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 55%);
+}
+.list-picker-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.list-picker-head .icon-btn {
+  margin-left: auto;
+}
+.list-picker-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.list-picker-items label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 4px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.list-picker-items label:hover {
+  background: var(--bg-4);
+}
+.list-picker-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.list-picker-new {
+  display: flex;
+  gap: 6px;
+}
+.list-picker-new input {
+  flex: 1;
+  min-width: 0;
+}
+.list-picker .link {
+  align-self: flex-start;
+}

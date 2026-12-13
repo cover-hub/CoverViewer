@@ -1,0 +1,377 @@
+/* ---------- 뷰어 ---------- */
+
+.viewer-page-error {
+  position: fixed;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(560px, calc(100vw - 32px));
+  box-sizing: border-box;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-2);
+  overflow-wrap: anywhere;
+}
+
+.viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: #050506;
+  display: flex;
+  user-select: none;
+}
+.viewer-main {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.viewer-stage {
+  position: absolute;
+  /* 아래 도구 줄이 좁아서 두 줄이 되면(--viewer-bottom-h, Viewer.tsx가 잰다) 표지가 그 위에서 끝나게 (한 줄일 때는 예전처럼 60px) */
+  inset: 56px 16px max(60px, var(--viewer-bottom-h, 0px));
+  overflow: hidden;
+}
+.viewer-stage.zoomed {
+  cursor: grab;
+}
+.viewer-stage.zoomed:active {
+  cursor: grabbing;
+}
+.viewer-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transform-origin: 0 0;
+}
+.viewer-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: #000;
+}
+.viewer-message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-2);
+  text-align: center;
+  pointer-events: none;
+}
+.viewer-message p {
+  margin: 0;
+}
+.viewer-message .row-btns {
+  pointer-events: auto;
+}
+.viewer-top,
+.viewer-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  z-index: 2;
+}
+.viewer-top {
+  top: 0;
+}
+.viewer-bottom {
+  bottom: 0;
+  flex-wrap: wrap;
+}
+.viewer-code {
+  font-size: 17px;
+  letter-spacing: 0.3px;
+}
+.viewer-title {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-2);
+}
+.viewer-count {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+.viewer-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: rgb(255 255 255 / 5%);
+  border-radius: 10px;
+  padding: 2px 6px;
+}
+.zoom-pct {
+  min-width: 46px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.viewer-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 3;
+  width: 48px;
+  height: 96px;
+  border: 0;
+  border-radius: 12px;
+  background: rgb(0 0 0 / 35%);
+  color: #ddd;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  opacity: 0.5;
+}
+.viewer-nav:hover {
+  opacity: 1;
+  background: rgb(0 0 0 / 60%);
+}
+.viewer-nav.prev {
+  left: 10px;
+}
+.viewer-nav.next {
+  right: 10px;
+}
+.viewer .btn {
+  background: rgb(255 255 255 / 7%);
+  border-color: rgb(255 255 255 / 12%);
+}
+.viewer .btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.viewer-panel {
+  width: 380px;
+  flex: none;
+  background: var(--bg-2);
+  border-left: 1px solid var(--line);
+  overflow-y: auto;
+  padding: 16px 18px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  user-select: text;
+}
+.viewer-panel section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.viewer-panel h4 {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-3);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.vp-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.vp-code {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 20px;
+}
+.vp-title {
+  margin: 0;
+  line-height: 1.55;
+  font-size: 14.5px;
+}
+.vp-title-en {
+  margin: -6px 0 0;
+  line-height: 1.5;
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+.vp-note {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--warn);
+  background: rgb(240 180 41 / 8%);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.vp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.vp-keys {
+  line-height: 1.7;
+  margin: 4px 0 0;
+}
+.people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.person {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg-3);
+  border-radius: 24px;
+  padding: 3px 12px 3px 3px;
+  cursor: pointer;
+  color: var(--female);
+  text-align: left;
+}
+.person:hover {
+  border-color: var(--female);
+}
+.person img,
+.person-noimg {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: top;
+  background: var(--bg-4);
+  display: grid;
+  place-items: center;
+  color: var(--text-3);
+}
+.person span {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+.person small {
+  color: var(--text-3);
+  font-size: 11px;
+}
+.info-table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+}
+.info-table th {
+  text-align: left;
+  vertical-align: top;
+  padding: 5px 12px 5px 0;
+  width: 60px;
+  color: var(--text-3);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.info-table td {
+  padding: 5px 0;
+  line-height: 1.6;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 6px;
+  border: 0;
+  background: rgb(62 207 142 / 12%);
+  color: var(--ok);
+  font-size: 12px;
+  cursor: pointer;
+  line-height: 1.5;
+}
+.tag:hover {
+  background: rgb(62 207 142 / 22%);
+}
+.tag-dim {
+  background: var(--bg-4);
+  color: var(--text-3);
+}
+.tag-more {
+  background: transparent;
+  color: var(--text-3);
+  border: 1px dashed var(--line);
+}
+.samples {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.samples button {
+  border: 2px solid transparent;
+  padding: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--bg-3);
+  cursor: pointer;
+  aspect-ratio: 1.5;
+}
+.samples button.on,
+.samples button:hover {
+  border-color: var(--accent);
+}
+.samples img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+textarea.note {
+  width: 100%;
+  min-height: 84px;
+  resize: vertical;
+  line-height: 1.5;
+}
+.override-form {
+  display: flex;
+  gap: 6px;
+}
+.override-form input {
+  flex: 1;
+  min-width: 0;
+}
+
+.taste-score summary {
+  cursor: pointer;
+  color: var(--text-2);
+}
+.taste-score table {
+  width: 100%;
+  font-size: 12px;
+  border-collapse: collapse;
+}
+.taste-score td {
+  padding: 4px 0;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.taste-score td:last-child {
+  text-align: right;
+  white-space: nowrap;
+  padding-left: 10px;
+  font-variant-numeric: tabular-nums;
+}

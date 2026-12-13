@@ -1,0 +1,78 @@
+/* 작업 결과와 현재 저장 문제. 긴 파일 경로도 좁은 창 안에서 줄을 바꾼다. */
+.operations-heading,
+.operations-filters,
+.operation-entry header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.operations-heading h1 {
+  margin-right: auto;
+}
+.operations-filters {
+  margin: 20px 0;
+}
+.operations-filters input {
+  flex: 1;
+  min-width: 160px;
+}
+.operation-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.operation-entry,
+.operations-problem {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-2);
+  overflow-wrap: anywhere;
+}
+.operation-entry p,
+.operations-problem p {
+  white-space: pre-wrap;
+  margin: 10px 0;
+}
+.operation-entry time {
+  margin-left: auto;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.operation-level {
+  color: var(--text-2);
+  font-size: 12px;
+}
+.operation-error,
+.operations-problem {
+  border-left: 3px solid #db7a74;
+}
+.operation-warning {
+  border-left: 3px solid #d5b76f;
+}
+.operation-success {
+  border-left: 3px solid #75b98c;
+}
+.operations-problems {
+  margin: 20px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.operations-problems h2 {
+  font-size: 16px;
+}
+.operation-alert {
+  position: fixed;
+  bottom: 12px;
+  left: calc(var(--sidebar) + 16px);
+  z-index: 70;
+  max-width: calc(100vw - var(--sidebar) - 32px);
+  padding: 10px 14px;
+  border: 1px solid #d5b76f;
+  border-radius: 8px;
+  background: var(--bg-4);
+  color: var(--text);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 30%);
+}

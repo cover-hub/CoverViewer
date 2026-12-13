@@ -1,0 +1,56 @@
+/* ---------- 내 영상 › 한 편 뽑기 ---------- */
+
+.pick-one-conds {
+  flex-wrap: wrap;
+}
+.pick-one-rate {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pick-one-draw {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 6px 0 16px;
+}
+.pick-one-result {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 22px;
+  align-items: flex-start;
+}
+/* 카드 한 장만 (목록처럼 칸을 채우지 않게) */
+.grid.pick-one-grid {
+  grid-template-columns: minmax(0, 280px);
+  flex: 0 1 280px;
+  min-width: 200px;
+}
+.pick-one-info {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.pick-one-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px 16px;
+  margin: 0;
+}
+.pick-one-facts dt {
+  color: var(--text-2);
+}
+.pick-one-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.pick-one-info .row-btns {
+  justify-content: flex-start;
+}
+.pick-one-info .warn {
+  color: var(--warn);
+  margin: 0;
+}

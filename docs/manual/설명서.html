@@ -1,0 +1,708 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CoverViewer 설명서</title>
+    <style>
+      :root {
+        --bg: #ffffff;
+        --text: #1d1f24;
+        --muted: #5b6170;
+        --line: #e3e5ea;
+        --accent: #e8436d;
+        --soft: #f6f7f9;
+        --warn-bg: #fff6e5;
+        --warn-line: #f0b44c;
+        --note-bg: #eef5ff;
+        --note-line: #6aa0f0;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          15px/1.7 'Malgun Gothic',
+          'Apple SD Gothic Neo',
+          'Noto Sans KR',
+          sans-serif;
+        word-break: keep-all;
+      }
+      main {
+        max-width: 920px;
+        margin: 0 auto;
+        padding: 40px 28px 80px;
+      }
+      h1 {
+        font-size: 30px;
+        margin: 0 0 6px;
+      }
+      h1 + .sub {
+        color: var(--muted);
+        margin: 0 0 28px;
+      }
+      h2 {
+        font-size: 22px;
+        margin: 44px 0 12px;
+        padding-top: 12px;
+        border-top: 2px solid var(--line);
+      }
+      h3 {
+        font-size: 17px;
+        margin: 26px 0 8px;
+      }
+      p,
+      li {
+        margin: 6px 0;
+      }
+      ul,
+      ol {
+        padding-left: 22px;
+      }
+      code,
+      kbd {
+        font-family: Consolas, 'D2Coding', monospace;
+        font-size: 13px;
+        background: var(--soft);
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        padding: 1px 5px;
+      }
+      kbd {
+        border-bottom-width: 2px;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        margin: 10px 0 16px;
+        font-size: 14px;
+      }
+      th,
+      td {
+        border: 1px solid var(--line);
+        padding: 7px 10px;
+        text-align: left;
+        vertical-align: top;
+      }
+      th {
+        background: var(--soft);
+        white-space: nowrap;
+      }
+      figure {
+        margin: 16px 0 22px;
+      }
+      figure img {
+        width: 100%;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        display: block;
+      }
+      figcaption {
+        color: var(--muted);
+        font-size: 13px;
+        margin-top: 6px;
+      }
+      .box {
+        border-left: 4px solid;
+        border-radius: 6px;
+        padding: 10px 14px;
+        margin: 14px 0;
+      }
+      .box.warn {
+        background: var(--warn-bg);
+        border-color: var(--warn-line);
+      }
+      .box.note {
+        background: var(--note-bg);
+        border-color: var(--note-line);
+      }
+      .box strong:first-child {
+        display: block;
+        margin-bottom: 2px;
+      }
+      .adult {
+        border: 2px solid var(--accent);
+        border-radius: 8px;
+        padding: 12px 16px;
+        margin: 0 0 26px;
+      }
+      nav.toc {
+        background: var(--soft);
+        border-radius: 8px;
+        padding: 14px 20px;
+        columns: 2;
+        column-gap: 32px;
+      }
+      nav.toc ol {
+        margin: 0;
+      }
+      nav.toc a {
+        color: var(--text);
+        text-decoration: none;
+      }
+      nav.toc a:hover {
+        color: var(--accent);
+      }
+      .muted {
+        color: var(--muted);
+      }
+      @media print {
+        main {
+          max-width: none;
+          padding: 0;
+        }
+        h2 {
+          break-before: page;
+          border-top: none;
+          margin-top: 0;
+        }
+        h2.keep {
+          break-before: auto;
+        }
+        figure,
+        table,
+        .box {
+          break-inside: avoid;
+        }
+        nav.toc {
+          columns: 2;
+        }
+        a {
+          color: var(--text);
+          text-decoration: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>CoverViewer 설명서</h1>
+      <p class="sub">0.1.0 · Windows 10/11 64비트용 · 작품 표지 검색·보기와 내 영상 정리</p>
+
+      <div class="adult">
+        <strong>성인 전용 프로그램입니다.</strong> 이 프로그램은 성인용 영상 작품의 정보와 표지를 보여 줍니다. 만 19세 미만은 사용할 수 없습니다. 거주 지역의 법을 지키는 것은
+        사용자의 책임입니다. 이 설명서의 화면 그림은 모두 가짜 데이터(색 상자 표지, "예시 작품")로 만든 것입니다.
+      </div>
+
+      <nav class="toc">
+        <ol>
+          <li><a href="#about">CoverViewer는 무엇인가</a></li>
+          <li><a href="#install">설치와 실행</a></li>
+          <li><a href="#first">처음 실행: 작품 데이터 받기</a></li>
+          <li><a href="#search">검색</a></li>
+          <li><a href="#viewer">뷰어</a></li>
+          <li><a href="#library">보관함과 추천</a></li>
+          <li><a href="#videos">내 영상</a></li>
+          <li><a href="#settings">설정</a></li>
+          <li><a href="#optional">선택 기능 (번역·썸네일)</a></li>
+          <li><a href="#data">데이터·백업·지우기</a></li>
+          <li><a href="#network">인터넷 사용과 개인정보</a></li>
+          <li><a href="#trouble">문제 해결</a></li>
+          <li><a href="#keys">단축키 모음</a></li>
+          <li><a href="#license">라이선스와 면책</a></li>
+        </ol>
+      </nav>
+
+      <h2 id="about" class="keep">1. CoverViewer는 무엇인가</h2>
+      <ul>
+        <li>
+          <strong>작품 검색은 PC 안에서 합니다.</strong> 공개 작품 데이터(r18.dev가 매주 공개하는 덤프, CC0)를 한 번 받아 PC에 데이터베이스로 만들어 두고,
+          품번·배우·장르·제작사·제목 검색은 인터넷 요청 없이 합니다.
+        </li>
+        <li><strong>표지는 처음 볼 때 한 번만 받습니다.</strong> 받은 표지는 디스크에 저장해 다시 요청하지 않습니다.</li>
+        <li><strong>내 영상 정리.</strong> PC·외장하드의 영상 폴더를 등록하면 파일 이름의 품번으로 작품과 이어, 표지로 보고 재생하고, 중복을 정리하고, 폴더로 옮길 수 있습니다.</li>
+        <li><strong>설치하지 않습니다.</strong> 압축을 푼 폴더 하나에서 돌고, 기록도 그 폴더 안에만 남깁니다.</li>
+      </ul>
+      <p class="muted">이 프로그램은 영상을 내려받거나 공유하는 기능이 없습니다. 작품 정보·표지를 보고, 이미 PC에 있는 파일을 정리할 뿐입니다.</p>
+
+      <h2 id="install">2. 설치와 실행</h2>
+      <h3>필요한 것</h3>
+      <ul>
+        <li>Windows 10 또는 11 (64비트)</li>
+        <li>디스크 여유 공간: 프로그램 약 0.4GB + 작품 데이터 약 2GB + 표지 캐시(설정에서 상한을 정함)</li>
+        <li>인터넷: 작품 데이터를 받을 때와 표지를 처음 볼 때만</li>
+      </ul>
+      <h3>설치</h3>
+      <ol>
+        <li>
+          받은 <code>CoverViewer-0.1.0-win-x64.zip</code>의 압축을 풉니다. 위치는 <strong>쓰기가 되는 곳</strong>이어야 합니다 (예: <code>D:\CoverViewer</code>, 바탕 화면).
+          <code>C:\Program Files</code> 안에는 두지 마세요. 기록을 저장하지 못합니다.
+        </li>
+        <li>폴더 안의 <code>CoverViewer.exe</code>를 실행합니다.</li>
+        <li>
+          처음 실행하면 Windows가 "Windows의 PC 보호" 창을 띄울 수 있습니다. 서명하지 않은 프로그램이라 그렇습니다. <strong>추가 정보 → 실행</strong>을 누르면 켜집니다. 받은 파일이
+          원래 배포한 것인지 확인하려면 배포 글에 적힌 SHA-256 값과 비교하세요 (PowerShell: <code>Get-FileHash 파일이름.zip</code>).
+        </li>
+      </ol>
+      <h3>폴더 구성</h3>
+      <table>
+        <tr>
+          <th>위치</th>
+          <th>내용</th>
+        </tr>
+        <tr>
+          <td><code>CoverViewer.exe</code></td>
+          <td>프로그램</td>
+        </tr>
+        <tr>
+          <td><code>data\</code></td>
+          <td>처음 실행할 때 생깁니다. 설정, 보관함, 작품 데이터베이스, 표지 캐시, 내 영상 목록, 로그, 백업이 모두 여기에 있습니다.</td>
+        </tr>
+        <tr>
+          <td><code>저장한 파일\</code></td>
+          <td>표지 "원본 저장"의 기본 저장 폴더 (설정에서 바꿀 수 있음)</td>
+        </tr>
+        <tr>
+          <td><code>tools\</code></td>
+          <td>선택 기능의 도구를 직접 넣는 곳 (<a href="#optional">9장</a>). 처음에는 없습니다.</td>
+        </tr>
+      </table>
+      <div class="box note">
+        <strong>새 판으로 바꿀 때</strong>
+        새 판의 압축을 다른 폴더에 풀고, 옛 폴더의 <code>data</code> 폴더(필요하면 <code>저장한 파일</code>, <code>tools</code>도)를 새 폴더로 옮기면 기록이 그대로 이어집니다.
+        옮기기 전에 옛 프로그램을 꺼 주세요.
+      </div>
+
+      <h2 id="first">3. 처음 실행: 작품 데이터 받기</h2>
+      <p>
+        처음에는 검색할 작품 데이터가 없습니다. <strong>설정 › 작품 데이터 › 데이터 받기</strong>를 누르면 공개 덤프 파일(약 260MB)을 받아 PC 안에 데이터베이스를 만듭니다. 몇 분
+        걸리며, 받는 동안에도 앱을 쓸 수 있습니다.
+      </p>
+      <ul>
+        <li>
+          덤프는 매주 화요일쯤 새로 나옵니다. 앱은 마지막 확인에서 30일이 지나면 켤 때 한 번 새 데이터가 있는지 확인합니다. 언제든 <strong>새 데이터 확인</strong>으로 직접 볼 수
+          있습니다.
+        </li>
+        <li>받기가 끊기면 이어받습니다. 이미 받은 덤프 파일이 있으면 <strong>파일에서 가져오기</strong>로 넣을 수 있습니다.</li>
+      </ul>
+      <figure>
+        <img src="images/06-settings.png" alt="설정 화면: 작품 데이터와 내 영상 폴더" />
+        <figcaption>설정 화면. 맨 위 "작품 데이터"에서 데이터를 받고(받은 뒤에는 "업데이트" 단추), 그 아래에서 내 영상 폴더를 등록합니다.</figcaption>
+      </figure>
+
+      <h2 id="search">4. 검색</h2>
+      <figure>
+        <img src="images/01-search.png" alt="검색 화면" />
+        <figcaption>검색 화면. 위 검색창, 그 아래 정렬·필터, 표지 카드 목록.</figcaption>
+      </figure>
+      <h3>검색창에 넣을 수 있는 것</h3>
+      <table>
+        <tr>
+          <th>넣는 것</th>
+          <th>예</th>
+          <th>설명</th>
+        </tr>
+        <tr>
+          <td>품번</td>
+          <td><code>ABC-123</code>, <code>abc123</code></td>
+          <td>하이픈·대소문자는 상관없습니다. 여러 품번을 한꺼번에 붙여 넣어도 됩니다.</td>
+        </tr>
+        <tr>
+          <td>범위·계열</td>
+          <td><code>ABC-001~050</code>, <code>ABC</code></td>
+          <td>범위 안의 품번 모두, 또는 그 계열 전체</td>
+        </tr>
+        <tr>
+          <td>숫자만</td>
+          <td><code>500</code></td>
+          <td>품번 번호가 500인 작품을 먼저, 그다음 500이 들어간 번호</td>
+        </tr>
+        <tr>
+          <td>제목에서만</td>
+          <td><code>"500"</code></td>
+          <td>따옴표로 감싸면 품번이 아니라 제목 글자에서 찾습니다.</td>
+        </tr>
+        <tr>
+          <td>배우·감독</td>
+          <td>한자·가나·로마자·<strong>한글 발음</strong></td>
+          <td>탁음·장음 차이는 무시합니다.</td>
+        </tr>
+        <tr>
+          <td>장르·제작사·레이블·시리즈</td>
+          <td>일본어·영어·한국어 장르 이름</td>
+          <td>자동 완성에서 고르면 <strong>칩</strong>이 됩니다.</td>
+        </tr>
+      </table>
+      <ul>
+        <li>칩이 여럿이면 모두 만족하는 작품을 찾습니다. 칩을 누르면 "제외"로 바뀌고, ×로 지웁니다. <kbd>Backspace</kbd>는 마지막 칩을 지웁니다.</li>
+        <li>
+          <strong>정렬</strong>: 최신·오래된 순·품번순·품번 역순·대작순·취향순.
+          <span class="muted"
+            >대작순은 판매량이 아니라 데이터에 있는 제작 규모 신호(출연 수, 유통 경로 수, 다시 낸 판 등)로 추정한 순서입니다. 취향순은 <a href="#library">추천</a>과 같은
+            점수입니다.</span
+          >
+        </li>
+        <li><strong>필터</strong>: 발매 연도 범위, 발매 예정 포함, 확인한 작품 숨기기, 표지를 열어 본 작품 숨기기, 가진 작품만 / 없는 작품만 (내 영상 폴더를 등록하면 보임)</li>
+        <li><strong>다른 판 묶기</strong> (기본 켬): 같은 작품의 한정판·렌탈판·다시 낸 판은 원래 품번 한 장으로 묶고 표지에 "+3판"처럼 표시합니다.</li>
+        <li>
+          <strong>가리기</strong> (설정 › 가리기): 세트 상품, 출연 인원이 많은 단체작·총집편, 이미지 비디오를 검색 결과에서 가립니다. 검색 화면의 "가린 것 보기"로 그 검색에서만 볼
+          수 있습니다.
+        </li>
+        <li>
+          <strong>검색 저장</strong>: 지금 검색에 이름을 붙여 저장하고 다시 엽니다. "새 결과 알림"을 켜면 작품 데이터를 새로 받을 때 그 검색에 새로 들어온 작품을 알려 줍니다.
+        </li>
+        <li>
+          검색창은 <kbd>/</kbd> 또는 <kbd>Ctrl</kbd>+<kbd>F</kbd>로 바로 갑니다. 다른 프로그램에서 품번을 복사하고 앱으로 돌아오면 "표지 보기"를 제안합니다 (설정 › 사생활·보안에서
+          끌 수 있음).
+        </li>
+        <li>작품 데이터에 없는 품번(아주 새 작품 등)도 표지 주소 규칙으로 표지를 찾아봅니다. 카드에 "표지만"으로 표시됩니다.</li>
+      </ul>
+
+      <h2 id="viewer">5. 뷰어</h2>
+      <figure>
+        <img src="images/02-viewer.png" alt="뷰어 화면" />
+        <figcaption>카드를 누르면 열리는 뷰어. 왼쪽 표지, 오른쪽 작품 정보.</figcaption>
+      </figure>
+      <ul>
+        <li>휠로 확대(최대 8배), 끌어서 이동, 두 번 클릭으로 2.5배. <strong>맞춤</strong>·<strong>1:1</strong> 단추.</li>
+        <li><kbd>←</kbd>/<kbd>→</kbd>로 이전·다음 작품. 쪽 끝에서는 다음 쪽을 불러 이어 갑니다.</li>
+        <li>오른쪽 정보: 제목, 발매일, 수록 시간, 배우, 제작사·레이블·시리즈·감독(누르면 그 조건으로 검색), 장르, 샘플 이미지.</li>
+        <li>
+          <strong>즐겨찾기</strong>(<kbd>F</kbd>)·<strong>확인</strong>(<kbd>C</kbd>)·<strong>개인 메모</strong>는 보관함에 남습니다. <strong>훑기 모드</strong>(<kbd>V</kbd>)를
+          켜면 즐겨찾기·확인을 누를 때마다 다음 작품으로 넘어갑니다.
+        </li>
+        <li><strong>원본 저장</strong>(<kbd>S</kbd>): 표지를 <code>저장한 파일</code> 폴더에 저장합니다. 검색 화면의 "이 쪽 표지 저장"은 지금 쪽의 표지를 한꺼번에 저장합니다.</li>
+        <li><strong>비슷한 작품</strong>: 같은 시리즈·배우·감독·레이블·비슷한 제목·겹치는 장르로 찾은 작품 (PC 안의 데이터만 씀). <kbd>R</kbd>로 오른쪽 큰 패널을 엽니다.</li>
+        <li><strong>비교</strong>: 2~4편을 담아 보관함 › 비교함에서 나란히 견줍니다.</li>
+        <li>표지를 못 찾으면 "다시 찾기"로 더 넓게 찾거나, "주소 지정"으로 이미지 주소를 직접 넣습니다.</li>
+        <li>
+          <strong>품번 주소 버튼</strong> (설정 › 품번 주소 버튼): <code>{code}</code> 자리에 품번이 들어가는 주소 틀을 직접 넣으면, 카드와 뷰어에 그 주소를 기본 브라우저로 여는
+          단추가 생깁니다. 앱은 그 주소에 요청하지 않고 브라우저만 엽니다.
+        </li>
+      </ul>
+      <p>모든 화면에서 <kbd>?</kbd>를 누르면 그 화면의 단축키 표가 열립니다. <a href="#keys">13장</a>에 주요 단축키를 모았습니다.</p>
+
+      <h2 id="library">6. 보관함과 추천</h2>
+      <h3>보관함</h3>
+      <ul>
+        <li><strong>즐겨찾기 ★, 확인 완료 ✓, 메모</strong>, 최근 연 표지를 탭별로 봅니다. 찾기는 품번·메모·제목(원제·영어·한글)에서 합니다.</li>
+        <li><strong>관심 작품 상태</strong>: 즐겨찾기한 작품이 구할 것 / 보유 / 재생함 중 어디에 있는지 한 목록에서 봅니다.</li>
+        <li><strong>내 목록</strong>: "주말에 볼 것"처럼 이름 붙인 목록을 여러 개 만듭니다.</li>
+        <li><strong>팔로우</strong>: 검색 머리말의 "팔로우"로 배우·시리즈·감독·레이블을 팔로우하면, 작품 데이터를 새로 받을 때 그 새 작품을 모아 보여 줍니다.</li>
+        <li><strong>CSV·TXT 내보내기</strong>: 지금 보이는 목록 그대로 내보냅니다. "없는 것(구할 것)"만 거르고 내보내면 구할 품번 목록이 됩니다.</li>
+      </ul>
+      <h3>추천 (PC 안의 데이터만 씀)</h3>
+      <ul>
+        <li>
+          <strong>내 취향</strong>: 내 영상에 가진 작품(평점이 높을수록, 많이 재생할수록 크게)과 즐겨찾기로 취향을 만들고, 배우·시리즈·감독·레이블·장르·제목 주제어로 점수를
+          매깁니다. 카드 아래 "왜 추천"에 까닭이 보입니다.
+        </li>
+        <li><strong>새 작품</strong>: 최근 발매·발매 예정 작품을 같은 취향 점수 순으로.</li>
+        <li><strong>다시 볼 것</strong>: 가진 작품 중 평점이 있거나 여러 번 본 것을 오래 안 본 순으로.</li>
+        <li>요약 칩으로 항목을 취향에서 빼거나(×), 그 조건 작품을 숨기거나, 무게를 올립니다(↑, 1.5~10배).</li>
+      </ul>
+
+      <h2 id="videos">7. 내 영상</h2>
+      <p>
+        PC·외장하드의 영상 폴더를 등록하면 파일 이름의 품번으로 작품과 잇습니다. <strong>파일 이름·크기·날짜만 읽고</strong>, 사용자가 고르고 확인한 작업에서만 파일을 바꿉니다.
+      </p>
+      <figure>
+        <img src="images/03-videos.png" alt="내 영상 작품 탭" />
+        <figcaption>내 영상 › 작품 탭. 카드의 ▶는 재생, ■ 칸은 내 평점입니다.</figcaption>
+      </figure>
+      <h3>영상 폴더 등록</h3>
+      <ol>
+        <li><strong>내 영상 › 폴더 관리 › 영상 폴더 추가</strong>(또는 설정 › 내 영상 폴더)에서 폴더나 외장하드를 고릅니다.</li>
+        <li>
+          앱이 하위 폴더까지 훑어 품번을 찾습니다. <code>ABC-123.mp4</code>, <code>abc123.mkv</code>, 사이트 이름이 앞에 붙은 이름, 분할(<code>cd1</code>·<code>_1</code>), 자막
+          표시(<code>-C</code>), DVD 폴더(VOB)도 읽습니다.
+        </li>
+        <li>외장하드는 드라이브 일련번호로 기억합니다. 드라이브 문자가 바뀌어도 같은 하드로 알아보고, 빠져 있으면 마지막 목록을 보여 주다가 다시 꽂으면 훑습니다.</li>
+      </ol>
+      <figure>
+        <img src="images/04-video-folders.png" alt="내 영상 폴더 관리" />
+        <figcaption>폴더 관리 탭. 폴더마다 다시 훑기, 폴더 규칙(훑지 않음·품번 없는 폴더), 빼기.</figcaption>
+      </figure>
+      <h3>주요 기능</h3>
+      <table>
+        <tr>
+          <th>기능</th>
+          <th>설명</th>
+        </tr>
+        <tr>
+          <td>재생</td>
+          <td>카드의 ▶나 뷰어의 "내 파일"(<kbd>P</kbd>)로 <strong>Windows 기본 플레이어</strong>에서 엽니다. 재생 기록·최근 재생·통계가 남습니다.</td>
+        </tr>
+        <tr>
+          <td>내 평점</td>
+          <td>파일 이름 끝(또는 앞)의 <code>ㅁ</code> 개수가 평점입니다 (<code>ABC-123ㅁㅁ.mp4</code> = 2점, 4점까지). 카드의 ■ 칸을 누르면 이름의 ㅁ 부분만 바꿉니다.</td>
+        </tr>
+        <tr>
+          <td>검수</td>
+          <td>품번이 애매한 이름은 후보만 보여 주고 사용자가 고릅니다. 직접 품번을 지정할 수도 있습니다.</td>
+        </tr>
+        <tr>
+          <td>중복 정리</td>
+          <td>같은 작품 파일이 여럿이면 남길 파일과 자리를 고르고, 나머지는 <strong>Windows 휴지통</strong>으로 보냅니다.</td>
+        </tr>
+        <tr>
+          <td>옮기기</td>
+          <td>등록한 영상 폴더 안의 다른 폴더로 옮깁니다. 계획(파일·크기·빈 공간)을 먼저 보여 주고 한 번 더 묻습니다. 폴더 나무로 끌어다 놓아도 됩니다.</td>
+        </tr>
+        <tr>
+          <td>품번 이름으로 바꾸기</td>
+          <td>고른 폴더의 파일 이름을 정식 품번으로 바꿉니다 (평점·분할·자막 표시는 남김). 미리 보기를 확인한 뒤에만 합니다.</td>
+        </tr>
+        <tr>
+          <td>휴지통으로</td>
+          <td>작품 탭에서 고른 작품의 파일을 자막과 함께 Windows 휴지통으로 보냅니다. 영구 삭제는 하지 않습니다.</td>
+        </tr>
+        <tr>
+          <td>되돌리기 기록</td>
+          <td>평점·이름 바꾸기·옮기기·중복 정리를 한 곳에서 되돌립니다.</td>
+        </tr>
+        <tr>
+          <td>그 밖</td>
+          <td>폴더별 보기, 품번 없는 영상(장면 썸네일), 길이 검사(잘린 파일 의심), 한 편 뽑기, 이어서 재생(재생목록), 통계</td>
+        </tr>
+      </table>
+      <div class="box warn">
+        <strong>파일을 바꾸는 기능은 조심해서 쓰세요</strong>
+        이름 바꾸기·옮기기·중복 정리·휴지통은 실제 파일을 바꿉니다. 앱은 덮어쓰지 않고, 다른 드라이브로 옮길 때는 끝까지 비교한 뒤에 원본을 지우며, 진행 기록을 남겨 끊겨도
+        복구합니다. 그래도 <strong>중요한 파일은 따로 백업해 두세요.</strong> 다른 드라이브로 옮긴 원본은 휴지통이 아니라 바로 지워집니다 (탐색기의 잘라내기와 같음).
+      </div>
+      <div class="box note">
+        <strong>qBittorrent를 쓰는 경우</strong>
+        앱은 qBittorrent의 설정 파일에서 저장 폴더 위치만 읽어, 받는 중인 폴더는 훑지 않고 그 저장 폴더의 파일을 바꿀 때 한 번 더 묻습니다 (설정 › 내 영상 폴더 › qBittorrent 파일
+        한 번 더 묻기). 공유 중인 파일의 이름을 바꾸거나 옮기면 공유가 끊길 수 있습니다.
+      </div>
+      <p class="muted">
+        PotPlayer를 쓰면, PotPlayer가 남기는 "재생 위치 기억" 목록(레지스트리)을 읽기만 해서 PotPlayer에서 바로 연 영상도 재생 기록에 넣습니다. 설정 › 내 영상 폴더에서 끌 수
+        있습니다.
+      </p>
+
+      <h2 id="settings">8. 설정</h2>
+      <table>
+        <tr>
+          <th>구역</th>
+          <th>주요 항목</th>
+        </tr>
+        <tr>
+          <td>작품 데이터</td>
+          <td>데이터 받기(받은 뒤에는 업데이트), 새 데이터 확인, 파일에서 가져오기</td>
+        </tr>
+        <tr>
+          <td>내 영상 폴더</td>
+          <td>폴더 추가·빼기, PotPlayer 재생 기록 읽기, 재생 뒤 평점 묻기, qBittorrent 파일 한 번 더 묻기</td>
+        </tr>
+        <tr>
+          <td>받은 토렌트</td>
+          <td>.torrent 파일이 있는 폴더를 고르면 파일 이름만 읽어 카드에 "받음" 표시 (파일을 바꾸거나 인터넷에 요청하지 않음)</td>
+        </tr>
+        <tr>
+          <td>화면</td>
+          <td>앞표지/전체 표지, 카드 크기, 한 쪽에 보일 수, 제목 언어, 배우·장르 이름 한글</td>
+        </tr>
+        <tr>
+          <td>검색 기본값·가리기</td>
+          <td>새 검색에 걸 필터, 늘 빼는 장르, 가릴 종류</td>
+        </tr>
+        <tr>
+          <td>품번 주소 버튼</td>
+          <td>품번으로 여는 주소 틀 (직접 입력)</td>
+        </tr>
+        <tr>
+          <td>제목 번역</td>
+          <td>선택 기능 (<a href="#optional">9장</a>). 기본 꺼짐</td>
+        </tr>
+        <tr>
+          <td>표지 찾기·표지 캐시</td>
+          <td>데이터에 없는 품번 찾기의 동시 요청 수, 표지 캐시 최대 크기·비우기</td>
+        </tr>
+        <tr>
+          <td>사생활·보안</td>
+          <td><strong>PIN 잠금</strong>, <strong>빠른 숨기기</strong> 전역 단축키(기본 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>H</kbd>), 표지 흐림, 클립보드 품번 감지</td>
+        </tr>
+        <tr>
+          <td>네트워크</td>
+          <td>프록시 (비우면 Windows 설정), 쉬는 중인 서버</td>
+        </tr>
+        <tr>
+          <td>정보</td>
+          <td>판 정보, 데이터 폴더 열기, 로그 폴더 열기, <strong>기록 백업·되살리기</strong></td>
+        </tr>
+      </table>
+      <p>설정 위 찾기 칸에 "PIN", "프록시"처럼 낱말을 넣으면 그 구역으로 갑니다.</p>
+
+      <h2 id="optional">9. 선택 기능 (번역·썸네일)</h2>
+      <p>
+        이 기능들은 도구를 직접 받아 앱 폴더의 <code>tools</code> 안에 넣어야 쓸 수 있습니다. 넣지 않아도 나머지 기능은 모두 됩니다. 도구와 모델은 각자의 라이선스를 따르니 받는
+        곳에서 확인하세요.
+      </p>
+      <h3>장면 썸네일·해상도 (ffmpeg)</h3>
+      <p>
+        <code>tools\ffmpeg\ffmpeg.exe</code>가 있으면(없으면 PATH에 있는 ffmpeg) 내 영상의 해상도·길이를 읽고, 품번 없는 영상의 장면 썸네일을 만듭니다. Windows용 ffmpeg 빌드를 받아
+        <code>ffmpeg.exe</code>를 그 자리에 넣고 앱을 다시 켜세요.
+      </p>
+      <h3>제목 번역 (로컬 모델, 기본 꺼짐)</h3>
+      <ul>
+        <li>일본어 제목을 PC 안의 번역 모델로 한국어로 옮깁니다. 제목을 인터넷으로 보내지 않습니다.</li>
+        <li>
+          필요한 것: llama.cpp의 <code>llama-server.exe</code>(GPU용 빌드 권장)를 <code>tools\llama\</code>에, GGUF 형식 번역 모델을 <code>tools\models\</code>에 넣습니다. 그래픽
+          메모리가 넉넉한 NVIDIA GPU를 권장합니다 (7B 모델 기준 약 10GB).
+        </li>
+        <li>넣은 뒤 <strong>설정 › 제목 번역</strong>에서 켜고, <strong>설정 › 화면 › 제목</strong>을 한국어로 두면 화면에 보이는 카드부터 번역합니다.</li>
+        <li>할 일이 없으면 몇 분 뒤 서버를 꺼서 그래픽 메모리를 비웁니다. 옆 메뉴 아래 번역 단추로 바로 끄고 켤 수 있습니다.</li>
+      </ul>
+
+      <h2 id="data">10. 데이터·백업·지우기</h2>
+      <ul>
+        <li>모든 기록은 앱 폴더의 <code>data</code> 안에 있습니다. Windows의 다른 폴더(AppData 등)나 레지스트리에 기록을 남기지 않습니다.</li>
+        <li><strong>자동 백업</strong>: 사용자가 쌓은 기록(설정·보관함·메모·내 영상 기록 등)을 매일, 그리고 매달 처음 켤 때 <code>data\backup</code>에 백업합니다.</li>
+        <li><strong>되살리기</strong>: 설정 › 정보 › 기록 백업에서 날짜와 파일을 골라 예약하면 다음에 켤 때 되살립니다. "복원 사전 점검"으로 먼저 확인할 수 있습니다.</li>
+        <li><strong>지우기</strong>: 앱을 끄고 앱 폴더를 통째로 지우면 끝입니다. 기록을 남기고 싶으면 <code>data</code> 폴더만 다른 곳에 옮겨 두세요.</li>
+      </ul>
+
+      <h2 id="network">11. 인터넷 사용과 개인정보</h2>
+      <p>앱은 아래 요청만 보냅니다. <strong>사용 통계·오류 보고 같은 정보는 어디에도 보내지 않습니다.</strong> 계정도 없습니다.</p>
+      <table>
+        <tr>
+          <th>요청</th>
+          <th>언제</th>
+          <th>횟수</th>
+        </tr>
+        <tr>
+          <td>r18.dev 덤프 목록 페이지</td>
+          <td>데이터 받기·새 데이터 확인·업데이트를 누를 때, 자동 확인은 30일에 한 번</td>
+          <td>1번</td>
+        </tr>
+        <tr>
+          <td>덤프 파일</td>
+          <td>새 덤프가 있을 때만</td>
+          <td>파일 1개 (약 260MB)</td>
+        </tr>
+        <tr>
+          <td>작품 이미지 서버</td>
+          <td>표지·배우 사진·샘플 이미지를 처음 볼 때</td>
+          <td>그림마다 1번 (그 뒤는 디스크에서)</td>
+        </tr>
+      </table>
+      <ul>
+        <li>서버마다 동시 요청 수를 제한하고, 서버가 "요청이 너무 많다"(429·503)고 하면 그 서버에는 한동안 요청하지 않습니다.</li>
+        <li>"구글 검색", "브라우저로 열기", 품번 주소 버튼은 앱이 요청하지 않고 기본 브라우저를 엽니다.</li>
+        <li>이미지 서버는 지역에 따라 접속이 막힐 수 있습니다. 그때는 설정 › 네트워크의 프록시를 쓸 수 있습니다.</li>
+      </ul>
+
+      <h2 id="trouble">12. 문제 해결</h2>
+      <table>
+        <tr>
+          <th>증상</th>
+          <th>해 볼 것</th>
+        </tr>
+        <tr>
+          <td>실행하면 Windows 보호 창이 뜬다</td>
+          <td>추가 정보 → 실행 (<a href="#install">2장</a>)</td>
+        </tr>
+        <tr>
+          <td>켜지지 않거나 바로 꺼진다</td>
+          <td>앱 폴더가 쓰기 되는 곳인지 확인 (Program Files 안이면 다른 곳으로). <code>data\logs\app.log</code>에 이유가 남습니다.</td>
+        </tr>
+        <tr>
+          <td>검색 결과가 없다</td>
+          <td>작품 데이터를 받았는지 확인 (<a href="#first">3장</a>). 결과가 0건이면 화면의 "이번 검색 필터 풀기"를 눌러 보세요.</td>
+        </tr>
+        <tr>
+          <td>표지가 안 나온다</td>
+          <td>인터넷 연결, 설정 › 네트워크의 쉬는 중인 서버와 프록시를 확인. 뷰어의 "다시 찾기"·"주소 지정"</td>
+        </tr>
+        <tr>
+          <td>내 영상이 작품과 안 이어진다</td>
+          <td>파일 이름에 품번이 있는지, 작품 데이터에 있는 품번인지 확인. 품번 없음·검수 탭에서 직접 지정할 수 있습니다.</td>
+        </tr>
+        <tr>
+          <td>외장하드 영상이 회색이다</td>
+          <td>드라이브가 연결되지 않은 상태입니다. 다시 꽂으면 자동으로 훑습니다.</td>
+        </tr>
+        <tr>
+          <td>"번역 도구가 없습니다"</td>
+          <td>선택 기능입니다 (<a href="#optional">9장</a>). 쓰지 않으면 설정 › 제목 번역을 꺼 두세요.</td>
+        </tr>
+        <tr>
+          <td>기록이 이상하다</td>
+          <td>설정 › 정보 › 기록 백업에서 전날 백업으로 되살립니다. 앱 안의 <strong>로그</strong> 화면에서 최근 작업 결과를 볼 수 있습니다.</td>
+        </tr>
+      </table>
+
+      <h2 id="keys">13. 단축키 모음</h2>
+      <table>
+        <tr>
+          <th>어디서</th>
+          <th>키</th>
+          <th>하는 일</th>
+        </tr>
+        <tr>
+          <td rowspan="4">어디서나</td>
+          <td><kbd>?</kbd></td>
+          <td>지금 화면의 단축키 표</td>
+        </tr>
+        <tr>
+          <td><kbd>/</kbd>, <kbd>Ctrl</kbd>+<kbd>F</kbd></td>
+          <td>검색창</td>
+        </tr>
+        <tr>
+          <td><kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd>, 마우스 뒤로/앞으로</td>
+          <td>뒤로·앞으로</td>
+        </tr>
+        <tr>
+          <td><kbd>F11</kbd></td>
+          <td>전체 화면</td>
+        </tr>
+        <tr>
+          <td>전역</td>
+          <td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>H</kbd></td>
+          <td>빠른 숨기기 (설정에서 바꿈)</td>
+        </tr>
+        <tr>
+          <td rowspan="8">뷰어</td>
+          <td><kbd>←</kbd>/<kbd>→</kbd></td>
+          <td>이전·다음 작품 (샘플 보는 중엔 샘플 넘기기)</td>
+        </tr>
+        <tr>
+          <td><kbd>+</kbd>/<kbd>−</kbd>, <kbd>0</kbd>, <kbd>1</kbd></td>
+          <td>확대·축소, 맞춤, 원본 크기</td>
+        </tr>
+        <tr>
+          <td><kbd>F</kbd>, <kbd>C</kbd></td>
+          <td>즐겨찾기, 확인</td>
+        </tr>
+        <tr>
+          <td><kbd>V</kbd></td>
+          <td>훑기 모드</td>
+        </tr>
+        <tr>
+          <td><kbd>S</kbd></td>
+          <td>원본 저장</td>
+        </tr>
+        <tr>
+          <td><kbd>I</kbd>, <kbd>R</kbd></td>
+          <td>정보 패널, 비슷한 작품 패널</td>
+        </tr>
+        <tr>
+          <td><kbd>P</kbd>, <kbd>Shift</kbd>+<kbd>1</kbd>~<kbd>4</kbd></td>
+          <td>내 파일 재생, 내 평점 (<kbd>Shift</kbd>+<kbd>0</kbd> 지움)</td>
+        </tr>
+        <tr>
+          <td><kbd>Backspace</kbd>, <kbd>Esc</kbd></td>
+          <td>전 작품으로, 뷰어 닫기</td>
+        </tr>
+      </table>
+
+      <h2 id="license">14. 라이선스와 면책</h2>
+      <ul>
+        <li>
+          CoverViewer는 MIT 라이선스로 배포합니다 (<code>LICENSE.txt</code>). 들어 있는 다른 소프트웨어의 라이선스는 <code>THIRD-PARTY-NOTICES.txt</code>,
+          <code>LICENSE.electron.txt</code>, <code>LICENSES.chromium.html</code>에 있습니다.
+        </li>
+        <li>
+          작품 데이터는 앱에 들어 있지 않습니다. 사용자가 r18.dev의 공개 덤프(CC0)를 직접 받습니다. 표지와 작품 정보의 권리는 각 권리자에게 있으며, 이 프로그램은 그 어느 곳과도
+          관계가 없습니다.
+        </li>
+        <li>이 프로그램은 "있는 그대로" 제공되며 어떤 보증도 하지 않습니다. 파일 정리 기능을 포함한 사용으로 생긴 손해에 대해 만든 사람은 책임지지 않습니다.</li>
+        <li>성인 전용입니다. 사용하는 지역의 법을 지키는 것은 사용자의 책임입니다. 저작권을 침해하는 파일을 내려받거나 공유하는 데 쓰지 마세요.</li>
+      </ul>
+    </main>
+  </body>
+</html>

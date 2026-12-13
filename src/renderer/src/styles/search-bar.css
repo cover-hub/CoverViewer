@@ -1,0 +1,267 @@
+/* ---------- 검색창 ---------- */
+
+.saved-searches,
+.saved-searches form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.saved-searches {
+  margin: 8px 0;
+}
+.saved-searches .search-alert-toggle {
+  flex: none;
+  white-space: nowrap;
+}
+.saved-searches .search-alert-toggle input {
+  width: auto;
+}
+.saved-searches input,
+.saved-searches select {
+  width: min(240px, 100%);
+  min-width: 0;
+}
+/* 연 저장한 검색의 이름과 조건이 바뀌었는지 */
+.saved-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-3);
+  font-size: 12.5px;
+  min-width: 0;
+}
+.saved-status.changed {
+  color: var(--text-2);
+}
+
+.searchbar {
+  position: relative;
+  flex: 1;
+  min-width: 320px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--bg-3);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0 10px 0 14px;
+  color: var(--text-3);
+  cursor: text;
+}
+.searchbar:focus-within {
+  border-color: #4a5160;
+}
+.chips-input {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 0;
+  min-height: 44px;
+  min-width: 0;
+}
+.chips-input input {
+  flex: 1;
+  min-width: 160px;
+  border: 0 !important;
+  background: transparent;
+  padding: 5px 0;
+  color: var(--text);
+}
+.qchip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 7px;
+  background: var(--bg-4);
+  color: var(--text);
+  font-size: 12.5px;
+  overflow: hidden;
+}
+.qchip-body {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 4px 4px 4px 9px;
+  cursor: pointer;
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.qchip-kind {
+  font-size: 10.5px;
+  opacity: 0.7;
+}
+.qchip-x {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  opacity: 0.6;
+  padding: 4px 7px 4px 3px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.qchip-x:hover {
+  opacity: 1;
+}
+.qchip.kind-actress {
+  background: rgb(255 126 179 / 16%);
+  color: var(--female);
+}
+.qchip.kind-actor {
+  background: rgb(90 169 255 / 16%);
+  color: var(--male);
+}
+.qchip.kind-genre {
+  background: rgb(62 207 142 / 14%);
+  color: var(--ok);
+}
+.qchip.kind-maker,
+.qchip.kind-label,
+.qchip.kind-series,
+.qchip.kind-director {
+  background: rgb(240 180 41 / 15%);
+  color: var(--warn);
+}
+.qchip.neg {
+  background: rgb(255 107 107 / 14%);
+  color: #ff9a9a;
+}
+.qchip.neg .qchip-body {
+  text-decoration: line-through;
+  text-decoration-color: rgb(255 107 107 / 60%);
+}
+.qchip-minus {
+  font-weight: 600;
+  font-size: 10.5px;
+  background: rgb(255 107 107 / 25%);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+
+.suggest {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  background: var(--bg-3);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 12px 34px rgb(0 0 0 / 50%);
+  z-index: 30;
+  max-height: min(520px, 70vh);
+  overflow-y: auto;
+  cursor: default;
+}
+.suggest li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--text);
+}
+.suggest li.sel,
+.suggest li:not(.suggest-head):hover {
+  background: var(--bg-4);
+}
+/* 입력을 바꾼 뒤 새 응답이 오기 전: 이전 입력의 제안 (Enter로 고르지 않는다) */
+.suggest.stale li {
+  opacity: 0.55;
+}
+.suggest-head {
+  color: var(--text-3) !important;
+  font-size: 12px;
+  cursor: default !important;
+  padding: 4px 10px !important;
+}
+.suggest-label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.suggest-label small {
+  color: var(--text-3);
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.suggest-count {
+  color: var(--text-3);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.suggest-face {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: top;
+  background: var(--bg-4);
+  flex: none;
+}
+.kind-tag {
+  flex: none;
+  min-width: 46px;
+  text-align: center;
+  font-size: 11px;
+  border-radius: 6px;
+  padding: 2px 6px;
+  background: var(--bg-4);
+  color: var(--text-2);
+}
+.kind-tag.kind-actress {
+  color: var(--female);
+  background: rgb(255 126 179 / 14%);
+}
+.kind-tag.kind-actor {
+  color: var(--male);
+  background: rgb(90 169 255 / 14%);
+}
+.kind-tag.kind-genre {
+  color: var(--ok);
+  background: rgb(62 207 142 / 13%);
+}
+.kind-tag.kind-maker,
+.kind-tag.kind-label,
+.kind-tag.kind-series,
+.kind-tag.kind-director {
+  color: var(--warn);
+  background: rgb(240 180 41 / 14%);
+}
+.kind-tag.kind-code,
+.kind-tag.kind-prefix {
+  color: var(--accent-2);
+  background: rgb(255 92 138 / 14%);
+}
+
+.searchbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--bg-3);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0 12px;
+  color: var(--text-3);
+}
+.searchbox input {
+  border: 0 !important;
+  background: transparent;
+  padding: 8px 0;
+  width: 100%;
+  color: var(--text);
+}
+.searchbox.small {
+  flex: 0 1 300px;
+  min-width: 200px;
+}

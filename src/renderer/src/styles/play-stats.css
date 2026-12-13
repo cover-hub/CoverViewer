@@ -1,0 +1,205 @@
+/* 내 영상 → 통계의 "재생"(PlayStats)과 뷰어 내 파일의 재생 날짜(PlayHistory).
+   막대·칸 모양은 videos.css의 통계 규칙을 그대로 쓰고, 여기에는 더한 것만 둔다.
+   이 파일은 컴포넌트가 불러와 videos.css보다 앞에 들어갈 수 있으므로, 기존 규칙을 바꿀 때는 선택자를 더 구체적으로 쓴다. */
+.play-stats {
+  margin-top: 24px;
+}
+.ps-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0 0 10px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+/* 많이 본 작품: 품번과 제목이 들어가게 이름 칸을 넓힌다 */
+.bars.ps-titles li {
+  grid-template-columns: minmax(0, 1fr) minmax(90px, 34%);
+}
+
+/* 최근 재생·재생목록 */
+.ps-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.ps-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 3px 4px;
+  border-radius: 5px;
+  font-size: 12.5px;
+}
+.ps-list li.click {
+  cursor: pointer;
+}
+.ps-list li:hover {
+  background: var(--bg-3);
+}
+.ps-when {
+  flex: none;
+  width: 76px;
+  font-size: 12px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.ps-code {
+  flex: none;
+  font-weight: 600;
+}
+.ps-code.ps-file {
+  font-weight: 400;
+  color: var(--text-3);
+}
+.ps-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+.ps-count {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.ps-note {
+  margin: -4px 0 8px;
+}
+
+/* 뷰어 내 파일: 펼쳐 보는 재생 날짜 */
+.ph .ph-toggle {
+  margin: 0 0 0 8px;
+  font-size: 12px;
+}
+.ph-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  max-height: 150px;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  gap: 2px 10px;
+  font-variant-numeric: tabular-nums;
+}
+/* videos.css의 ".my-files li"(파일 칸 모양)를 이 목록에서는 끈다 */
+.my-files .ph-list li {
+  display: block;
+  padding: 0;
+  background: none;
+  border-radius: 0;
+  white-space: nowrap;
+}
+.my-files .ph-list li.ph-before {
+  grid-column: 1 / -1;
+  color: var(--text-3);
+}
+
+/* 최근 관심 변화 (InterestShift): 배우·장르마다 "최근 30일 재생 | 가진 작품 전체" 두 칸. 차이가 큰 줄은 표시를 붙인다 */
+.interest-shift h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+.interest-shift h3 .muted {
+  font-weight: 400;
+}
+.is-kind + .is-kind {
+  margin-top: 12px;
+}
+.is-kind h4 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.is-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.is-col h5 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-3);
+}
+.is-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.is-list li {
+  display: grid;
+  grid-template-columns: minmax(70px, 30%) minmax(30px, 1fr) auto auto 62px;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px;
+  border-radius: 5px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.is-list li:hover {
+  background: var(--bg-3);
+}
+.is-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+.is-track {
+  min-width: 0;
+}
+.is-fill {
+  display: block;
+  height: 10px;
+  max-width: 100%;
+  background: var(--accent);
+  border-radius: 0 4px 4px 0;
+}
+.is-text,
+.is-other {
+  font-size: 12px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.is-text {
+  color: var(--text-2);
+}
+.is-other {
+  color: var(--text-3);
+}
+.is-mark {
+  font-style: normal;
+  font-size: 11px;
+  padding: 0 5px;
+  border-radius: 4px;
+  white-space: nowrap;
+  text-align: center;
+}
+.is-up .is-mark {
+  color: var(--bg);
+  background: var(--warn);
+}
+.is-down .is-mark {
+  color: var(--text-2);
+  background: var(--bg-4);
+}
+.is-up .is-label {
+  color: var(--text);
+  font-weight: 600;
+}
+.is-note {
+  margin: 8px 0 0;
+}

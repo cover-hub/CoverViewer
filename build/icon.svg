@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- CoverViewer 앱 아이콘: 어두운 바탕 위의 분홍 표지 카드와 돋보기. scripts/icon.mjs가 build/icon.ico·icon.png로 만든다.
+       .detail은 작은 크기(32px 이하)에서 빼고, .ring·.handle은 굵게 그린다. -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a2f39" />
+      <stop offset="1" stop-color="#121419" />
+    </linearGradient>
+    <linearGradient id="cover" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff8fb1" />
+      <stop offset="1" stop-color="#ff4d7f" />
+    </linearGradient>
+  </defs>
+  <rect x="40" y="40" width="944" height="944" rx="212" fill="url(#tile)" />
+  <!-- 뒤에 겹친 표지 한 장 (표지 목록) -->
+  <rect class="detail" x="318" y="150" width="430" height="590" rx="46" fill="#ff5c8a" opacity="0.32" transform="rotate(9 533 445)" />
+  <!-- 앞 표지 -->
+  <rect x="214" y="190" width="430" height="590" rx="46" fill="url(#cover)" />
+  <rect class="detail" x="262" y="610" width="148" height="36" rx="18" fill="#ffffff" opacity="0.9" />
+  <rect class="detail" x="262" y="670" width="96" height="36" rx="18" fill="#ffffff" opacity="0.6" />
+  <!-- 돋보기 -->
+  <circle class="ring" cx="636" cy="586" r="168" fill="#121419" fill-opacity="0.5" stroke="#ffffff" stroke-width="62" />
+  <line class="handle" x1="760" y1="710" x2="866" y2="816" stroke="#ffffff" stroke-width="84" stroke-linecap="round" />
+</svg>

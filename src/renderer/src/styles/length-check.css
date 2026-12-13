@@ -1,0 +1,98 @@
+/* 내 영상 › 길이 검사 (LengthCheck): 검수 목록(videos.css의 .rv-cover)과 같은 모양의 줄 */
+.len-intro {
+  margin: 0 0 10px;
+  max-width: 900px;
+}
+.len-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.len-list li {
+  display: grid;
+  grid-template-columns: 64px minmax(200px, 1fr) minmax(180px, 260px) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  background: var(--bg-2);
+  border-radius: var(--radius);
+}
+.len-cover {
+  border: 0;
+  padding: 0;
+  position: relative;
+  cursor: pointer;
+}
+.len-cover:disabled {
+  cursor: default;
+}
+.len-file {
+  min-width: 0;
+}
+.len-file strong {
+  font-size: 15px;
+}
+.len-title,
+.len-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+}
+.len-title {
+  color: var(--text-2);
+  margin-top: 2px;
+}
+.len-name {
+  margin-top: 2px;
+}
+.len-ratio {
+  display: grid;
+  gap: 4px;
+}
+.len-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--bg-4);
+  overflow: hidden;
+}
+.len-bar span {
+  display: block;
+  height: 100%;
+  background: var(--warn);
+}
+.len-confirm .len-bar span {
+  background: var(--text-3);
+}
+.len-btns {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: 150px;
+  gap: 6px;
+}
+@media (max-width: 1000px) {
+  .len-list li {
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+  .len-ratio {
+    grid-column: 2;
+  }
+  .len-btns {
+    grid-column: 2;
+    max-width: none;
+    justify-content: flex-start;
+  }
+}
+.len-confirm {
+  margin-top: 28px;
+}
+.len-confirm h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+.len-confirm > p {
+  margin: 0 0 10px;
+}

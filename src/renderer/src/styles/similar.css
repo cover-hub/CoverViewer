@@ -1,0 +1,119 @@
+/* 뷰어 아래의 "비슷한 작품" (기준 버튼, 작은 카드 목록, 돌아가기) */
+.similar-modes {
+  flex-wrap: wrap;
+}
+.similar-modes button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+/* 기준 안의 순서 (비슷한 순 / 발매일순). 정보 패널 아래 목록에서는 기준 버튼 바로 아래 */
+.similar > .similar-order {
+  margin-top: 6px;
+}
+/* 발매일순: 보는 작품이 몇 번째인지 */
+.similar-pos {
+  margin: 0 0 8px;
+}
+.similar-grid {
+  gap: 12px 10px;
+}
+/* 작은 카드는 원래 제목을 숨기지만, 여기서는 제목이 무엇이 비슷한지 보여 준다 */
+.similar-grid.size-small .card-title {
+  display: -webkit-box;
+}
+.vp-back {
+  align-self: flex-start;
+  margin-top: 4px;
+  font-size: 12.5px;
+}
+
+/* ---------- 뷰어 오른쪽의 비슷한 작품 패널 (끌어서 너비 조절, 큰 카드) ---------- */
+
+.viewer-top .similar-toggle.on {
+  color: var(--accent-2);
+  border-color: rgb(255 92 138 / 55%);
+  background: rgb(255 92 138 / 12%);
+}
+.similar-side {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--bg);
+  border-left: 1px solid var(--line);
+  user-select: text;
+}
+/* 왼쪽 가장자리의 손잡이. 올리거나 끄는 동안 선이 보인다 */
+.similar-resize {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 2;
+}
+.similar-resize::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: transparent;
+  transition: background 0.15s;
+}
+.similar-resize:hover::after,
+.viewer.similar-resizing .similar-resize::after {
+  background: var(--accent);
+}
+/* 끄는 동안: 손잡이 밖에서도 좌우 커서, 글자 선택 안 함 */
+.viewer.similar-resizing,
+.viewer.similar-resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+.ss-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 10px 10px 20px;
+}
+.ss-head h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.similar-side > .similar-modes {
+  margin: 0 14px 10px 20px;
+}
+.ss-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 14px 24px 20px;
+}
+/* 패널 너비에 맞춰 줄마다 카드 수가 바뀐다 (카드는 200px 넘게: 기본 너비에서 앞표지 2장, 넓히면 3·4장) */
+.grid.similar-side-grid {
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 18px 14px;
+}
+.grid.mode-full.similar-side-grid {
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+}
+.similar-side-grid .card-code strong {
+  font-size: 15px;
+}
+.similar-side-grid .card-title {
+  font-size: 13px;
+  color: var(--text);
+  -webkit-line-clamp: 3;
+}
+.similar-side-grid .card-cast {
+  font-size: 13px;
+}

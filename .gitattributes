@@ -1,0 +1,5 @@
+# 소스는 LF로 둔다 (Windows의 autocrlf 설정과 상관없이)
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.gguf binary

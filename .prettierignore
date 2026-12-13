@@ -1,0 +1,10 @@
+node_modules/
+out/
+dist/
+dist-next/
+data/
+data-dev/
+tools/
+tests/.tmp/
+저장한 파일/
+package-lock.json
