@@ -70,6 +70,22 @@ export function assertRatingLocation(rel: string, abs: string): void {
   }
 }
 
+/** 잠깐 뒤 다시 하면 될 수 있는 접근 실패 (평점·휴지통 예약을 버리지 않는다) */
+export const TRANSIENT_CODES: ReadonlySet<string> = new Set(['EBUSY', 'EPERM', 'EACCES'])
+
+/**
+ * 예약한 드라이브의 영상 폴더가 지금 읽히는지 (평점·휴지통 예약이 함께 쓴다). base: 목록이 아는 지금 경로.
+ * 드라이브를 뽑은 직후에는 목록에 아직 연결된 것으로 남아 있어, 그대로 보면 파일이 바뀐 것으로 잘못 알고 예약을 버린다.
+ */
+export function rootReady(base: string | null | undefined, root: StoredRoot, volume: (dir: string) => number | null): boolean {
+  if (!base) return false
+  try {
+    return fs.statSync(base).isDirectory() && (root.volume === null || volume(base) === root.volume)
+  } catch {
+    return false
+  }
+}
+
 const number = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0
 const integer = (v: unknown) => number(v) && Number.isSafeInteger(v)
 const digits = (v: unknown) => typeof v === 'string' && /^\d{1,40}$/.test(v)

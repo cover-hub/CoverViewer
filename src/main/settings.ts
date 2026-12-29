@@ -1,7 +1,7 @@
 import { cleanCodeUrls } from '@shared/codeUrl'
 import { PUBLIC_EDITION } from '@shared/edition'
 import { cleanHide, DEFAULT_HIDE } from '@shared/hideRules'
-import { MAX_MOVE_FAVORITES, SIMILAR_MODES, SIMILAR_ORDERS, SIMILAR_PANEL_WIDTH, type MoveFavorite, type SearchDefaults, type Settings } from '@shared/types'
+import { MAX_MOVE_FAVORITES, PLAY_LABEL_PARTS, SIMILAR_MODES, SIMILAR_ORDERS, SIMILAR_PANEL_WIDTH, type MoveFavorite, type SearchDefaults, type Settings } from '@shared/types'
 import { oneOf } from './ipc/args'
 import { JsonStore } from './jsonStore'
 import { cleanBoostFactors, cleanTasteConditions, isTasteKey } from '@shared/taste'
@@ -19,6 +19,7 @@ export function defaultSettings(saveDir: string): Settings {
     searchDefaults: { filters: { hideChecked: false, hideViewed: false, upcoming: false }, exclude: [] },
     cardSize: 'medium',
     coverMode: 'front',
+    playLabel: ['quality'],
     // 번역이 없으면 일본어 원제를 보여 준다
     titleLang: 'ko',
     genreKorean: true,
@@ -57,6 +58,7 @@ export function defaultSettings(saveDir: string): Settings {
     tasteBoostFactors: {},
     torrentDir: '',
     torrentTaste: false,
+    trashedTaste: true,
     potplayerRead: true,
     ratingAfterPlay: true,
     qbitConfirm: true,
@@ -143,6 +145,7 @@ export function sanitizeSettings(raw: unknown, d: Settings): Settings {
     searchDefaults: r.searchDefaults === undefined ? d.searchDefaults : cleanSearchDefaults(r.searchDefaults),
     cardSize: oneOf(r.cardSize, ['small', 'medium', 'large'] as const, d.cardSize),
     coverMode: oneOf(r.coverMode, ['front', 'full'] as const, d.coverMode),
+    playLabel: Array.isArray(r.playLabel) ? PLAY_LABEL_PARTS.filter((p) => (r.playLabel as unknown[]).includes(p)) : d.playLabel,
     titleLang: oneOf(r.titleLang, ['ja', 'en', 'ko'] as const, d.titleLang),
     genreKorean: bool(r.genreKorean, d.genreKorean),
     nameKorean: bool(r.nameKorean, d.nameKorean),
@@ -177,6 +180,7 @@ export function sanitizeSettings(raw: unknown, d: Settings): Settings {
     tasteBoostFactors: r.tasteBoostFactors === undefined ? d.tasteBoostFactors : cleanBoostFactors(r.tasteBoostFactors),
     torrentDir: typeof r.torrentDir === 'string' ? r.torrentDir.trim().slice(0, 4096) : d.torrentDir,
     torrentTaste: bool(r.torrentTaste, d.torrentTaste),
+    trashedTaste: bool(r.trashedTaste, d.trashedTaste),
     potplayerRead: bool(r.potplayerRead, d.potplayerRead),
     ratingAfterPlay: bool(r.ratingAfterPlay, d.ratingAfterPlay),
     qbitConfirm: bool(r.qbitConfirm, d.qbitConfirm),

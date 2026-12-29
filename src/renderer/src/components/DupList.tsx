@@ -306,9 +306,9 @@ export function DupList({ active, recordsOnly = false }: { active: boolean; reco
                 }}
                 title={
                   s === 'ready'
-                    ? '드라이브가 모두 연결돼 있고 판이 같은 묶음 (품번 없는 영상은 크기까지 같은 것)'
+                    ? '드라이브가 모두 연결돼 있고 판이 같으며 길이가 크게 다르지 않은 묶음 (품번 없는 영상은 크기까지 같은 것)'
                     : s === 'editions'
-                      ? '무수정 유출판·AI판·자막 박힌 스트리밍판이 섞인 묶음'
+                      ? '무수정(UC) 유출판·AI판·LTX·중국어 자막(-C)·자막 박힌 스트리밍판이 섞인 묶음'
                       : s === 'nocode'
                         ? '품번 없는 영상: 크기까지 같은 것, 길이·장면이 비슷한 것 (비슷한 것은 확인 필요)'
                         : undefined

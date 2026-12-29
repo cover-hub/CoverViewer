@@ -49,8 +49,12 @@ describe('품번 이름으로 바꾸기 2차 검토 5~7', () => {
       const plan = t.svc.codeNamePlan(target)
       expect(plan.count).toBe(2)
       holdOpen(path.join(t.lib, 'SSIS-001B.mp4'))
+      await t.svc.trash({ ids: [t.at('SSIS-001B.mp4').id], queue: true }, async () => {})
+      expect(t.svc.listing().pendingTrash).toHaveLength(1)
       const r = await t.svc.codeNames({ target, token: plan.token, torrentOk: false })
       expect(r).toMatchObject({ renamed: 0 })
+      // 이름을 정리하려 한 파일은 남기려는 것이다: 바꾸지 못했어도 앞서 한 휴지통 예약은 취소한다
+      expect(t.svc.listing().pendingTrash).toEqual([])
       expect(r.failed.map((f) => f.name).sort()).toEqual(['SSIS-001A.mp4', 'SSIS-001B.mp4'])
       expect(ls(t.lib)).toEqual(['SSIS-001A.mp4', 'SSIS-001B.mp4'])
       expect(t.svc.renames()).toEqual([])

@@ -125,6 +125,7 @@ describe('작품 탭의 거르기와 순서', () => {
       all: 4,
       new: 2,
       unplayed: 2,
+      unrated: 1,
       nosub: 3,
       lowres: 0,
       online: 3,
@@ -147,6 +148,8 @@ describe('작품 탭의 거르기와 순서', () => {
   it('보기마다', () => {
     expect(view({ show: ['new'] })).toEqual(['XYZ-1', 'ABC-2'])
     expect(view({ show: ['unplayed'] })).toEqual(['XYZ-1', 'ABC-2'])
+    // 재생했지만 평점이 없는 것 (평점을 매긴 ABC-10, 재생하지 않은 ABC-2는 아니다)
+    expect(view({ show: ['unrated'] })).toEqual(['DUP-1'])
     expect(view({ show: ['nosub'] })).toEqual(['XYZ-1', 'ABC-10', 'DUP-1'])
     expect(view({ show: ['online'] })).toEqual(['XYZ-1', 'ABC-2', 'DUP-1'])
     expect(view({ show: ['offline'] })).toEqual(['ABC-10'])
@@ -170,6 +173,8 @@ describe('작품 탭의 거르기와 순서', () => {
     expect(a).toEqual(['unplayed', 'online'])
     expect(toggleShow(a, 'offline')).toEqual(['unplayed', 'offline'])
     expect(toggleShow(a, 'unplayed')).toEqual(['online'])
+    // 재생 안 한 것과 평점 밀린 것은 함께 맞을 수 없다
+    expect(toggleShow(a, 'unrated')).toEqual(['unrated', 'online'])
     expect(toggleShow(a, 'all')).toEqual([])
     expect(toggleShow([], 'dup')).toEqual(['dup'])
   })

@@ -77,6 +77,11 @@ export const FAVORITE_WEIGHT = 3
 /** 받은 토렌트만 있는 작품은 단순 보유(1)의 1/4로 친다. 다른 씨앗과 중복해서 더하지 않는다 */
 export const TORRENT_WEIGHT = 0.25
 
+/** 보고 평점 없이 버린 작품 하나마다 그 배우·시리즈·감독·레이블의 무게 합에서 빼는 값 (단순 보유의 절반) */
+export const DISLIKE_WEIGHT = 0.5
+/** 버린 작품이 아무리 많아도 그 항목의 무게 합을 이 비율까지만 깎는다 (좋아하는 배우가 추천에서 사라지지 않게) */
+export const DISLIKE_MAX = 0.5
+
 /** 취향 추천에 넘기는 작품 하나 */
 export interface TasteSeed {
   code: string

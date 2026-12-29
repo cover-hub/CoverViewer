@@ -6,7 +6,7 @@ import { afterCheckFailed, afterCheckOk, autoCheckDue, cleanCatalogState, DAY, t
 const HOUR = 3_600_000
 const NOW = Date.UTC(2026, 9, 12, 12, 0, 0)
 const latest: DumpInfo = { url: 'https://r18.dev/dumps/r18dotdev_dump_2026-10-06.sql.gz', date: '2026-10-06', sizeText: '1.2 GB' }
-const state = (p: Partial<CatalogState> = {}): CatalogState => ({ lastCheck: null, latest: null, retryAt: null, ...p })
+const state = (p: Partial<CatalogState> = {}): CatalogState => ({ lastCheck: null, latest: null, retryAt: null, lastOk: null, failed: null, ...p })
 
 describe('autoCheckDue: 한 달 간격', () => {
   it('한 번도 확인한 적 없으면 한다', () => {
@@ -59,7 +59,7 @@ describe('실패 뒤 다시 묻기: 하루 뒤 켤 때 한 번', () => {
     const first = afterCheckFailed(state({ lastCheck: NOW - 40 * DAY }), NOW, true)
     const retryAt = NOW + DAY + 3 * HOUR
     const ok = afterCheckOk(first, latest, retryAt)
-    expect(ok).toStrictEqual({ lastCheck: retryAt, latest, retryAt: null })
+    expect(ok).toStrictEqual({ lastCheck: retryAt, latest, retryAt: null, lastOk: retryAt, failed: null })
     expect(autoCheckDue(ok, retryAt + 29 * DAY)).toBe(false)
     expect(autoCheckDue(ok, retryAt + 30 * DAY)).toBe(true)
   })
@@ -102,16 +102,38 @@ describe('실패 뒤 다시 묻기: 하루 뒤 켤 때 한 번', () => {
   })
 })
 
+describe('사이트가 앱의 요청을 거부함 (봇 확인·403)', () => {
+  it('다시 묻기를 걸지 않고, 한 달이 지나도 자동으로는 묻지 않는다', () => {
+    const ok = afterCheckOk(state(), latest, NOW - 31 * DAY)
+    const blocked = afterCheckFailed(ok, NOW, true, true)
+    expect(blocked).toStrictEqual({ lastCheck: NOW, latest, retryAt: null, lastOk: NOW - 31 * DAY, failed: 'blocked' })
+    expect(autoCheckDue(blocked, NOW + DAY)).toBe(false)
+    expect(autoCheckDue(blocked, NOW + 400 * DAY)).toBe(false)
+  })
+
+  it('수동 확인이 성공하면 자동 확인이 다시 시작된다', () => {
+    const ok = afterCheckOk(afterCheckFailed(state(), NOW, false, true), latest, NOW + DAY)
+    expect(ok.failed).toBeNull()
+    expect(autoCheckDue(ok, NOW + 31 * DAY)).toBe(true)
+  })
+})
+
 describe('cleanCatalogState: 옛 상태 파일', () => {
   const defaults = state()
 
   it('retryAt이 없던 옛 파일은 null로 읽는다 (나머지는 그대로)', () => {
-    expect(cleanCatalogState({ lastCheck: 123, latest }, defaults)).toStrictEqual({ lastCheck: 123, latest, retryAt: null })
+    expect(cleanCatalogState({ lastCheck: 123, latest }, defaults)).toStrictEqual(state({ lastCheck: 123, latest }))
     expect(cleanCatalogState({ lastCheck: null, latest: null }, defaults)).toStrictEqual(state())
   })
 
   it('새 파일은 그대로', () => {
-    expect(cleanCatalogState({ lastCheck: 5, latest, retryAt: 9 }, defaults)).toStrictEqual({ lastCheck: 5, latest, retryAt: 9 })
+    const s = state({ lastCheck: 5, latest, lastOk: 4, failed: 'blocked' })
+    expect(cleanCatalogState({ ...s }, defaults)).toStrictEqual(s)
+  })
+
+  it('failed가 없던 옛 파일: 다시 묻기가 걸려 있으면 실패로 읽는다', () => {
+    expect(cleanCatalogState({ lastCheck: 5, latest, retryAt: 9 }, defaults)).toStrictEqual(state({ lastCheck: 5, latest, retryAt: 9, failed: 'error' }))
+    expect(cleanCatalogState({ lastCheck: 5, latest, failed: 'x', lastOk: 'y' }, defaults)).toStrictEqual(state({ lastCheck: 5, latest }))
   })
 
   it('파일이 비었거나 모양이 틀리면 기본값', () => {
@@ -125,7 +147,7 @@ describe('cleanCatalogState: 옛 상태 파일', () => {
   })
 
   it('JSON으로 쓰고 읽어도 같다', () => {
-    const s = state({ lastCheck: NOW, latest, retryAt: NOW + DAY })
+    const s = state({ lastCheck: NOW, latest, retryAt: NOW + DAY, failed: 'error' })
     expect(cleanCatalogState(JSON.parse(JSON.stringify(s)), defaults)).toStrictEqual(s)
   })
 })

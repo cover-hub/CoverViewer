@@ -9,7 +9,7 @@ import { volumeOf } from '../drives'
 import { relDir } from '../scan'
 import type { StrandedCopy } from '../store'
 import { savePending } from '../pending'
-import { copySub, DISCARD_HINT, errorText, realMoveFs, record, removeTemp, setPending, stemOf, TEMP_RE, tempName } from './common'
+import { copySub, DISCARD_HINT, errorText, isMoveSource, moveSourceLost, realMoveFs, record, removeTemp, setPending, stemOf, TEMP_RE, tempName } from './common'
 import { checkSubFile, recoverSubtitles } from './subtitles'
 
 /** 경로 조각 없는 파일 이름 */
@@ -242,19 +242,29 @@ function discardPlan(ctx: VideoCtx, p: PendingMove): { can: boolean; onlyOffline
     }
   }
   if (p.step === 'copy' && !bad) {
-    if (destDir) return { can: true, onlyOffline, stranded, note: `앱이 만든 임시 복사본(${temps.join(', ')})을 지우고 기록을 지웁니다. 원본은 그대로입니다` }
+    // 원본이 있는지 보고 글을 정한다: 없거나 확인할 수 없는데 "원본은 그대로"라고 하지 않는다
+    const from = ctx.store.current.get(p.entry.from[0])
+    let source = '원본은 그대로입니다'
+    try {
+      if (!from) source = '원본은 드라이브가 빠져 있어 확인할 수 없습니다'
+      else if (moveSourceLost(path.join(from, p.entry.from[1]), from, p.entry))
+        source = '원래 자리에 옮기던 원본이 없습니다. 임시 복사본은 복사하다 만 것일 수 있지만 남은 것이 그것뿐일 수 있으니, 필요하면 버리기 전에 다른 곳에 복사해 두세요'
+    } catch {
+      source = '원본을 읽지 못해 그대로인지 확인할 수 없습니다'
+    }
+    if (destDir) return { can: true, onlyOffline, stranded, note: `앱이 만든 임시 복사본(${temps.join(', ')})을 지우고 기록을 지웁니다. ${source}` }
     if (registered.has(p.entry.to[0]))
       return {
         can: true,
         onlyOffline,
         stranded,
-        note: `기록을 지웁니다. 임시 복사본(${temps.join(', ')})은 옮길 곳 드라이브가 다시 연결되면 앱이 지웁니다. 원본은 그대로입니다`,
+        note: `기록을 지웁니다. 임시 복사본(${temps.join(', ')})은 옮길 곳 드라이브가 다시 연결되면 앱이 지웁니다. ${source}`,
       }
     return {
       can: true,
       onlyOffline,
       stranded,
-      note: `기록을 지웁니다. 옮길 곳 영상 폴더의 등록이 빠져 임시 복사본(${temps.join(', ')})은 앱이 지울 수 없습니다 (원본은 그대로라 그 파일은 지워도 됩니다)`,
+      note: `기록을 지웁니다. 옮길 곳 영상 폴더의 등록이 빠져 임시 복사본(${temps.join(', ')})은 앱이 지울 수 없습니다. ${source}`,
     }
   }
   return { can: true, onlyOffline, stranded, note: bad ? '기록이 올바르지 않아 파일은 건드리지 않고 기록만 지웁니다' : '파일은 건드리지 않고 기록만 지웁니다' }
@@ -681,9 +691,13 @@ function recoverPending(ctx: VideoCtx, p: PendingMove, remove: (file: string) =>
   /** 새 자리의 파일이 옮긴 그 파일인지 (크기) */
   const isOurs = () => fs.statSync(dest).size === p.entry.size
 
+  /** 원래 자리에 옮기던 원본이 그대로 있는지. 그 이름의 다른 파일이면 아니다 (그 파일에도 하나뿐인 복사본에도 손대지 않는다) */
+  const sourceLeft = () => has(src) && isMoveSource(src, p.entry)
+  const stranger = () => (has(src) ? `. 원래 자리(${src})에 생긴 다른 파일은 그대로 두었습니다` : '')
+
   if (p.visible) return done(`${head}. ${keepVisible(ctx, p)} 이름과 남은 자막을 맞췄습니다 (옮긴 기록은 남기지 않았습니다)`)
 
-  if (p.subStates && (p.videoStep === 'done' || p.videoStep === 'finish' || (!has(src) && p.videoStep === 'delete'))) {
+  if (p.subStates && (p.videoStep === 'done' || p.videoStep === 'finish' || (p.videoStep === 'delete' && !sourceLeft()))) {
     // 영상 완료 뒤에는 원래 영상 이름에 새 파일이 생겨도 자막 복사본을 지우지 않는다
     if (temp && has(temp)) {
       checkSubFile(ctx, toRoot, path.relative(toBase, temp), p.videoIdentity!, p.entry.size)
@@ -693,7 +707,7 @@ function recoverPending(ctx: VideoCtx, p: PendingMove, remove: (file: string) =>
     checkSubFile(ctx, toRoot, toRel, p.videoIdentity!, p.entry.size)
     setPending(ctx, { ...ctx.store.state.get().pendingMove!, videoStep: 'done' })
     recoverSubtitles(ctx, p, remove)
-    return finish(`${head}. 영상은 새 자리에 두고 미완료 자막을 맞춰 기록했습니다`)
+    return finish(`${head}. 영상은 새 자리에 두고 미완료 자막을 맞춰 기록했습니다${p.videoStep === 'delete' ? stranger() : ''}`)
   }
 
   if (p.step === 'rename') {
@@ -717,9 +731,10 @@ function recoverPending(ctx: VideoCtx, p: PendingMove, remove: (file: string) =>
   }
 
   const temps = [temp, ...subs.map((s) => s.temp)].filter((t): t is string => !!t)
-  if (p.step === 'copy' || has(src)) {
+  if (p.step === 'copy' || sourceLeft()) {
     // 원본이 그대로다 (복사 중이었거나 원본을 지우기 전): 앱이 만든 복사본만 지운다
-    if (!has(src)) return done(`${head}. 원본이 없어 임시 복사본(${temp})을 지우지 않았습니다. 확인하세요`)
+    if (moveSourceLost(src, fromBase, p.entry))
+      return done(`${head}. ${has(src) ? '원래 자리의 파일이 옮기던 원본이 아니어서' : '원본이 없어'} 임시 복사본(${temp})을 지우지 않았습니다. 확인하세요`)
     const left = temps.filter((t) => !cleanJournalTemp(ctx, toRoot, path.relative(toBase, t)))
     if (left.length) return { note: `${head}. 임시 복사본 ${left.join(', ')}을(를) 아직 지우지 못했습니다 (원본은 그대로)`, settled: false }
     return done(`${head}. 앱이 만든 복사본을 지웠습니다. 원본은 그대로입니다`)
@@ -738,13 +753,14 @@ function recoverPending(ctx: VideoCtx, p: PendingMove, remove: (file: string) =>
   else if (!isOurs()) return done(`${head}. 새 자리(${dest})의 파일이 옮긴 파일과 크기가 달라 기록하지 않았습니다. 확인하세요`)
   for (const s of subs) {
     if (!s.temp || !has(s.temp)) continue
-    if (has(s.src) && !s.shared) remove(s.src)
+    // 원래 자리에 다른 영상이 있으면 그 옆의 자막도 그 영상 것일 수 있어 지우지 않는다 (옛 기록에는 자막을 알아볼 표시가 없다)
+    if (has(s.src) && !s.shared && !has(src)) remove(s.src)
     // 자막도 최종 이름의 링크까지 만들고 끊겼으면 임시 이름만 지운다. 그 이름에 다른 자막이 있으면 덮어쓰지 않고 보이는 이름으로 둔다
     if (has(s.dest) && sameInode(s.temp, s.dest)) fs.unlinkSync(s.temp)
     else if (!has(s.dest)) renameNoReplace(s.temp, s.dest)
     else throw new Error(`새 자막 이름에 다른 파일이 있어 임시 파일과 기록을 남겼습니다: ${s.temp}`)
   }
-  return finish(`${head}. 원본을 지운 뒤였으므로 비교가 끝난 복사본에 이름을 붙여 마저 옮겼습니다`)
+  return finish(`${head}. 원본을 지운 뒤였으므로 비교가 끝난 복사본에 이름을 붙여 마저 옮겼습니다${stranger()}`)
 }
 
 /** 진행 기록의 임시 이름 태그 (abc123) */

@@ -6,7 +6,7 @@ import type { Named, WorkRuntime, WorkSummary } from '@shared/types'
 import type { CodeAliases } from '../codeAliases'
 import type { Editions } from './editions'
 import type { PersonNames } from './names'
-import { personName, type CoverRow, type Paged, type Row } from './sql'
+import { jpToday, personName, type CoverRow, type Paged, type Row } from './sql'
 
 /** 품번마다 배우·장르 번호와 그 이름 표 (workTags) */
 export interface WorkTags {
@@ -130,6 +130,17 @@ export class Works {
     const rows = this.db.prepare('SELECT id, code FROM work WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify(all)) as Row[]
     const codeById = new Map(rows.map((r) => [Number(r.id), this.code(Number(r.id), String(r.code))]))
     return Object.fromEntries(codes.map((c) => [c, [...new Set([c, ...(groups.get(c) ?? []).flatMap((id) => (codeById.has(id) ? [codeById.get(id)!] : []))])]]))
+  }
+
+  /** 받은 품번 가운데 after(YYYY-MM-DD)의 다음 날부터 오늘까지 발매된 것 */
+  releasedCodes(codes: string[], after: string): string[] {
+    if (!codes.length) return []
+    const ids = this.idsByCodes(codes)
+    const rows = this.db
+      .prepare('SELECT id FROM work WHERE id IN (SELECT value FROM json_each(?)) AND date > ? AND date <= ?')
+      .all(JSON.stringify([...ids.values()]), after, jpToday()) as Row[]
+    const released = new Set(rows.map((r) => Number(r.id)))
+    return codes.filter((c) => released.has(ids.get(c)!))
   }
 
   /** 품번 목록의 수록 시간(분)과 총집편 여부. 데이터에 없는 품번은 빠진다 (내 영상의 길이 검사, 읽기만) */

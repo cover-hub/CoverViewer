@@ -1195,6 +1195,10 @@ body.box-picking {
 .badge.badge-played {
   opacity: 0.85;
 }
+/* 휴지통으로 보낸 작품 (지금 가지고 있지 않은 것만) */
+.badge.badge-trashed {
+  color: var(--text);
+}
 .mf-played {
   margin: -4px 0 6px;
 }

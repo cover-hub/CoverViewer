@@ -2,7 +2,19 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import { defaultSettings, sanitizeSettings } from '../../src/main/settings'
-import { afterPlay, afterPlayFile, afterPlayRequest, EMPTY_AFTER_PLAY, ratingFeedback, type AfterPlayAction, type AfterPlayState } from '../../src/renderer/src/ratingAfterPlay'
+import {
+  afterPlay,
+  afterPlayFile,
+  afterPlayRequest,
+  afterPlayTrashFeedback,
+  afterPlayTrashText,
+  EMPTY_AFTER_PLAY,
+  ratingFeedback,
+  runAfterPlayTrash,
+  type AfterPlayAction,
+  type AfterPlayState,
+} from '../../src/renderer/src/ratingAfterPlay'
+import type { TrashRequest, TrashResult, VideoRootInfo } from '../../src/shared/videoTypes'
 import { holdOpen, ls, setup, touch } from './moveFixture'
 import { cleanTmp } from './tmp'
 import { file } from './viewFixture'
@@ -172,6 +184,273 @@ describe('재생한 파일의 최신 평점 요청', () => {
       expect(fs.readFileSync(path.join(t.lib, 'SSIS-001ㅁㅁㅁ.mp4'))).toEqual(Buffer.alloc(8, 1))
       expect(afterPlayFile(before, t.files())?.id).not.toBe(before.id)
       expect(afterPlay(s, { type: 'rated', token: 1, result: ratingFeedback(done) }).prompt).toBeNull()
+    } finally {
+      release?.()
+      await t.close()
+    }
+  }, 30_000)
+})
+
+describe('재생 뒤 배우 폴더로 옮기기', () => {
+  it('옮긴 뒤에도 알림이 새 자리의 파일을 가리켜 평점을 매기고, 되돌리면 원래 자리로 돌아간다', async () => {
+    const t = await setup('rating-after-play-move', (lib) => {
+      touch(lib, '새 폴더/SSIS-001.mp4')
+      touch(lib, '배우/SSIS-002.mp4')
+    })
+    try {
+      const before = t.at('새 폴더/SSIS-001.mp4')
+      let s = afterPlay(ready(before), { type: 'rated', token: 1, result: { ok: false, error: '앞 오류' } })
+      const moved = await t.svc.move({ ids: [before.id], root: 'r1', dir: '배우' })
+      expect(moved).toMatchObject({ moved: 1, failed: [] })
+      // 알리지 않으면 옛 자리만 찾아 놓친다
+      expect(afterPlayFile(before, t.files())).toBeNull()
+      const entry = t.svc.moves().find((e) => e.batch === moved.batch)!
+      expect(afterPlay(s, { type: 'moved', token: 2, entry })).toBe(s)
+      s = afterPlay(s, { type: 'moved', token: 1, entry })
+      expect(s.prompt?.error).toBeUndefined()
+      expect(s.prompt?.file).toMatchObject({ name: 'SSIS-001.mp4', dir: '배우' })
+      const now = afterPlayRequest(s.prompt!.file, t.files(), 2)!
+      expect(now.files[0].rel).toBe(path.join('배우', 'SSIS-001.mp4'))
+
+      expect(await t.svc.undoMove(moved.batch!)).toMatchObject({ moved: 1, failed: [] })
+      s = afterPlay(s, { type: 'moved', token: 1, entry: t.svc.moves().find((e) => e.batch === moved.batch)! })
+      expect(afterPlayFile(s.prompt!.file, t.files())?.id).toBe(before.id)
+    } finally {
+      await t.close()
+    }
+  }, 30_000)
+})
+
+const rootMap = (label = '외장하드 (D:)'): Map<string, VideoRootInfo> =>
+  new Map([['r', { id: 'r', path: 'D:\\Videos', label, online: true, current: 'D:\\Videos', volume: 1, lastScan: 1, rules: {}, files: 1, bytes: 100, error: null }]])
+
+describe('재생 뒤 파일·자막 휴지통 보내기', () => {
+  it('확인 글에 파일·폴더·자막 수·qBittorrent 안내를 담고 영구 삭제 없음을 알린다', () => {
+    const f = file('SSIS-001.mp4', { dir: '신작', subs: 2, torrent: true })
+    const textOn = afterPlayTrashText(f, rootMap(), true)
+    expect(textOn).toContain('SSIS-001.mp4')
+    expect(textOn).toContain('외장하드 (D:) (신작)')
+    expect(textOn).toContain('같은 이름 자막 2개도 함께 보냅니다')
+    expect(textOn).toContain('영구 삭제는 하지 않습니다')
+    expect(textOn).toContain('qBittorrent')
+
+    const textOff = afterPlayTrashText(f, rootMap(), false)
+    expect(textOff).not.toContain('qBittorrent')
+  })
+
+  it('확인 승인 시 단일 파일만 휴지통으로 보내고 알림을 닫는다 (취소·실패 시 알림 유지)', async () => {
+    const f = file('SSIS-001.mp4', { id: '123456abcdef', subs: 1 })
+    const other = file('SSIS-001-backup.mp4', { id: 'abcdef123456', root: 'r2', code: 'SSIS-001' })
+    const reqs: TrashRequest[] = []
+    const toasts: string[] = []
+
+    // 취소하면 호출하지 않고 알림 유지
+    const canceled = await runAfterPlayTrash(f, [f, other], rootMap(), () => true, {
+      confirm: async () => false,
+      trash: async (req) => {
+        reqs.push(req)
+        return { trashed: 1, subs: 1, failed: [], warnings: [] }
+      },
+      toast: (t) => toasts.push(t),
+    })
+    expect(canceled).toEqual({ ok: false })
+    expect(reqs).toEqual([])
+    const s = ready(f)
+    expect(afterPlay(s, { type: 'trashed', token: 1, result: canceled })).toEqual(s)
+
+    // 승인하면 방금 본 파일 하나만 요청
+    const done = await runAfterPlayTrash(f, [f, other], rootMap(), () => true, {
+      confirm: async () => true,
+      trash: async (req) => {
+        reqs.push(req)
+        return { trashed: 1, subs: 1, failed: [], warnings: [] }
+      },
+      toast: (t) => toasts.push(t),
+    })
+    expect(done).toEqual({ ok: true })
+    expect(reqs).toEqual([{ ids: ['123456abcdef'], torrentOk: false, queue: true }])
+    expect(toasts[0]).toContain('영상 1개, 자막 1개')
+    expect(afterPlay(s, { type: 'trashed', token: 1, result: done }).prompt).toBeNull()
+  })
+
+  it('qBittorrent 파일은 설정 켬이면 한 번 더 묻고, 끔이면 추가 확인 없이 torrentOk: false로 보낸다', async () => {
+    const f = file('SSIS-001.mp4', { id: '123456abcdef', torrent: true })
+    const prompts: string[] = []
+    const reqs: TrashRequest[] = []
+
+    // 두 번째(토렌트) 확인 취소 → 전체 중단
+    const stop = await runAfterPlayTrash(f, [f], rootMap(), () => true, {
+      qbitConfirm: true,
+      confirm: async (text) => {
+        prompts.push(text)
+        return prompts.length === 1
+      },
+      trash: async (req) => {
+        reqs.push(req)
+        return { trashed: 1, subs: 0, failed: [], warnings: [] }
+      },
+      toast: () => {},
+    })
+    expect(stop).toEqual({ ok: false })
+    expect(prompts).toHaveLength(2)
+    expect(reqs).toEqual([])
+
+    // 두 번 모두 승인 → torrentOk: true
+    prompts.length = 0
+    const approved = await runAfterPlayTrash(f, [f], rootMap(), () => true, {
+      qbitConfirm: true,
+      confirm: async (text) => {
+        prompts.push(text)
+        return true
+      },
+      trash: async (req) => {
+        reqs.push(req)
+        return { trashed: 1, subs: 0, failed: [], warnings: [] }
+      },
+      toast: () => {},
+    })
+    expect(approved).toEqual({ ok: true })
+    expect(prompts).toHaveLength(2)
+    expect(reqs).toEqual([{ ids: ['123456abcdef'], torrentOk: true, queue: true }])
+
+    // 설정 끔 → 한 번만 묻고 torrentOk: false (main이 설정을 직접 판단)
+    prompts.length = 0
+    reqs.length = 0
+    const skipped = await runAfterPlayTrash(f, [f], rootMap(), () => true, {
+      qbitConfirm: false,
+      confirm: async (text) => {
+        prompts.push(text)
+        return true
+      },
+      trash: async (req) => {
+        reqs.push(req)
+        return { trashed: 1, subs: 0, failed: [], warnings: [] }
+      },
+      toast: () => {},
+    })
+    expect(skipped).toEqual({ ok: true })
+    expect(prompts).toHaveLength(1)
+    expect(reqs).toEqual([{ ids: ['123456abcdef'], torrentOk: false, queue: true }])
+  })
+
+  it('목록에 없거나 오프라인이거나 전송 실패면 알림에 오류를 남긴다', async () => {
+    const f = file('SSIS-001.mp4', { id: '123456abcdef' })
+    const missing = await runAfterPlayTrash(f, [], rootMap(), () => true, {
+      confirm: async () => true,
+      trash: async () => ({ trashed: 0, subs: 0, failed: [], warnings: [] }),
+      toast: () => {},
+    })
+    expect(missing.ok).toBe(false)
+    expect(missing.error).toContain('찾을 수 없습니다')
+
+    const offline = await runAfterPlayTrash(f, [f], rootMap(), () => false, {
+      confirm: async () => true,
+      trash: async () => ({ trashed: 0, subs: 0, failed: [], warnings: [] }),
+      toast: () => {},
+    })
+    expect(offline.ok).toBe(false)
+    expect(offline.error).toContain('연결돼 있지 않습니다')
+
+    const failedResult: TrashResult = { trashed: 0, subs: 0, failed: [{ name: f.name, reason: '다른 프로그램에서 사용 중입니다' }], warnings: [] }
+    expect(afterPlayTrashFeedback(failedResult)).toEqual({ ok: false, error: '휴지통으로 보내지 못했습니다: 다른 프로그램에서 사용 중입니다' })
+    const failed = afterPlay(ready(f), { type: 'trashed', token: 1, result: afterPlayTrashFeedback(failedResult) })
+    expect(failed.prompt?.error).toContain('다른 프로그램에서 사용 중')
+  })
+
+  it('실제 파일과 같은 이름 자막을 함께 휴지통으로 보내고 목록에서 뺀다', async () => {
+    const t = await setup('trash-after-play', (lib) => {
+      touch(lib, 'SSIS-001.mp4')
+      touch(lib, 'SSIS-001.ko.srt', 2)
+      touch(lib, 'SSIS-002.mp4')
+    })
+    try {
+      const before = t.at('SSIS-001.mp4')
+      const trashedPaths: string[] = []
+      const res = await runAfterPlayTrash(before, t.files(), new Map(t.svc.listing().roots.map((r) => [r.id, r])), () => true, {
+        confirm: async () => true,
+        trash: (req) =>
+          t.svc.trash(req, async (p) => {
+            trashedPaths.push(path.basename(p))
+            fs.unlinkSync(p)
+          }),
+        toast: () => {},
+      })
+      expect(res).toEqual({ ok: true })
+      expect(trashedPaths).toEqual(['SSIS-001.mp4', 'SSIS-001.ko.srt'])
+      expect(ls(t.lib)).toEqual(['SSIS-002.mp4'])
+      expect(t.files().map((f) => f.name)).toEqual(['SSIS-002.mp4'])
+    } finally {
+      await t.close()
+    }
+  }, 30_000)
+
+  it('재생 중인 잠긴 파일은 예약해 알림을 닫고, 재생이 끝나 풀리면 자동으로 파일·자막을 휴지통으로 보낸다', async () => {
+    const t = await setup('trash-after-play-busy', (lib) => {
+      touch(lib, 'SSIS-001.mp4')
+      touch(lib, 'SSIS-001.ko.srt', 2)
+      touch(lib, 'SSIS-002.mp4')
+    })
+    let release: (() => void) | null = null
+    try {
+      const before = t.at('SSIS-001.mp4')
+      let s = ready(before)
+      release = holdOpen(path.join(t.lib, before.name))
+      const trashedPaths: string[] = []
+      const toasts: string[] = []
+      const fakeTrashItem = async (p: string) => {
+        trashedPaths.push(path.basename(p))
+        fs.unlinkSync(p)
+      }
+      const queued = await runAfterPlayTrash(before, t.files(), new Map(t.svc.listing().roots.map((r) => [r.id, r])), () => true, {
+        confirm: async () => true,
+        trash: (req) => t.svc.trash(req, fakeTrashItem),
+        toast: (msg) => toasts.push(msg),
+      })
+      expect(queued.ok).toBe(true)
+      expect(t.svc.listing().pendingTrash).toMatchObject([{ id: before.id, name: before.name }])
+      expect(toasts[0]).toContain('기다립니다')
+      s = afterPlay(s, { type: 'trashed', token: 1, result: queued })
+      expect(s.prompt).toBeNull()
+      // 잠긴 동안에는 파일이 그대로 남아 있고 예약만 저장된다
+      expect(trashedPaths).toEqual([])
+      expect(ls(t.lib)).toEqual(['SSIS-001.ko.srt', 'SSIS-001.mp4', 'SSIS-002.mp4'])
+
+      // 재생이 끝나 파일이 풀리면 자동 재시도(5초 타이머 또는 retry)로 파일·자막이 휴지통으로 간다
+      release()
+      release = null
+      await (t.svc as unknown as { trashQueue: { retry(): Promise<void> } }).trashQueue.retry()
+      expect(trashedPaths).toEqual(['SSIS-001.mp4', 'SSIS-001.ko.srt'])
+      expect(ls(t.lib)).toEqual(['SSIS-002.mp4'])
+      expect(t.files().map((f) => f.name)).toEqual(['SSIS-002.mp4'])
+    } finally {
+      release?.()
+      await t.close()
+    }
+  }, 30_000)
+
+  it('예약한 뒤 파일 내용이 바뀌면 자동 휴지통 보내기를 포기하고 파일을 건드리지 않는다', async () => {
+    const t = await setup('trash-after-play-changed', (lib) => {
+      touch(lib, 'SSIS-001.mp4', 8)
+      touch(lib, 'SSIS-001.srt', 2)
+    })
+    let release: (() => void) | null = null
+    try {
+      const before = t.at('SSIS-001.mp4')
+      release = holdOpen(path.join(t.lib, before.name))
+      const trashedPaths: string[] = []
+      const fakeTrashItem = async (p: string) => {
+        trashedPaths.push(path.basename(p))
+        fs.unlinkSync(p)
+      }
+      const res = await t.svc.trash({ ids: [before.id], queue: true }, fakeTrashItem)
+      expect(res.queued).toBe(1)
+      release()
+      release = null
+      // 파일이 다른 내용으로 바뀜
+      fs.writeFileSync(path.join(t.lib, before.name), Buffer.alloc(16, 9))
+      await (t.svc as unknown as { trashQueue: { retry(): Promise<void> } }).trashQueue.retry()
+      expect(trashedPaths).toEqual([])
+      expect(ls(t.lib)).toEqual(['SSIS-001.mp4', 'SSIS-001.srt'])
     } finally {
       release?.()
       await t.close()

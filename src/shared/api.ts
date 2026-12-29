@@ -85,6 +85,8 @@ export interface Api {
   taste(opts: TasteOptions): Promise<TasteResult | null>
   /** 현재 기록으로 계산한 작품 하나의 취향 점수와 항목별 기여 */
   tasteScore(id: number): Promise<TasteScore | null>
+  /** 가진 작품의 품번 → 취향 점수 (내 영상 › 정리 후보. 작품 데이터에 없는 품번은 빠지고, 데이터가 없으면 null) */
+  ownedTaste(): Promise<Record<string, number> | null>
   /** 새 작품을 지금 봤다고 남긴다 (다음부터 이 뒤에 들어온 작품에만 "새로 들어옴") */
   tasteSeen(): Promise<void>
   /** 통계 › 재생의 최근 관심 변화: 최근 30일 재생의 배우·장르와 가진 작품 구성 (작품 데이터·내 영상이 준비 전이면 null) */

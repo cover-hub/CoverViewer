@@ -3,6 +3,7 @@ import path from 'node:path'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import { shell } from 'electron'
 import { videoHandlers } from '../../src/main/ipc/videos'
+import { findHfr, playHfr } from '../../src/main/videos/hfr'
 import { openPlaylist } from '../../src/main/videos/playlist'
 import { makeService, touch } from './videoFixture'
 import { cleanTmp, tmpDir } from './tmp'
@@ -12,6 +13,10 @@ vi.mock('../../src/main/videos/playlist', async (original) => ({
   ...(await original<typeof import('../../src/main/videos/playlist')>()),
   openPlaylist: vi.fn(async () => 'mock.m3u8'),
 }))
+vi.mock('../../src/main/videos/hfr', async (original) => {
+  const real = await original<typeof import('../../src/main/videos/hfr')>()
+  return { ...real, findHfr: vi.fn(real.findHfr), playHfr: vi.fn(async () => {}) }
+})
 afterAll(cleanTmp)
 
 describe('재생 결과 기록', () => {
@@ -28,6 +33,12 @@ describe('재생 결과 기록', () => {
       vi.mocked(shell.openPath).mockResolvedValueOnce('실패')
       await expect(handlers.play(file.id)).rejects.toThrow('실패')
       expect(svc.playStats().total).toBe(0)
+      // 플레이어를 띄우기 전에 그 파일의 휴지통 예약을 취소한다
+      const keep = vi.spyOn(svc, 'keepPlayed')
+      vi.mocked(shell.openPath).mockImplementationOnce(async () => {
+        expect(keep).toHaveBeenCalledExactlyOnceWith([file.id])
+        return ''
+      })
       await handlers.play(file.id)
       const record = svc.recentPlays()[0]
       expect(record.fileId).toBe(file.id)
@@ -38,7 +49,9 @@ describe('재생 결과 기록', () => {
       vi.mocked(shell.openPath).mockResolvedValueOnce('다시 재생 실패')
       await expect(handlers.playRecent(record)).rejects.toThrow('다시 재생 실패')
       expect(svc.playStats().total).toBe(1)
+      keep.mockClear()
       await handlers.playRecent(record)
+      expect(keep).toHaveBeenCalledExactlyOnceWith([file.id])
       expect(svc.playStats().total).toBe(2)
       expect(svc.recentPlays().every((r) => r.fileId === file.id)).toBe(true)
     } finally {
@@ -61,7 +74,9 @@ describe('재생 결과 기록', () => {
       vi.mocked(openPlaylist).mockRejectedValueOnce(new Error('목록 재생 실패'))
       await expect(handlers.playlist(ids, '분할')).rejects.toThrow('목록 재생 실패')
       expect(svc.playStats().playlists.count).toBe(0)
+      const keep = vi.spyOn(svc, 'keepPlayed')
       await handlers.playlist(ids, '분할')
+      expect(keep).toHaveBeenCalledExactlyOnceWith(ids)
       const entries = vi.mocked(openPlaylist).mock.calls.at(-1)![2]
       expect(entries.map((e) => e.file)).toEqual(files.map((f) => path.join(lib, f.name)))
       expect(svc.playStats()).toMatchObject({ total: 0, playlists: { count: 1, items: 2 } })
@@ -86,6 +101,12 @@ describe('고프레임 재생', () => {
       expect(await handlers.hfrReady()).toBe(false)
       await expect(handlers.playHfr(svc.listing().files[0].id)).rejects.toThrow('고프레임 재생 도구가 없습니다')
       expect(svc.playStats().total).toBe(0)
+      // 도구가 있으면 띄우기 전에 그 파일의 휴지통 예약을 취소한다
+      const keep = vi.spyOn(svc, 'keepPlayed')
+      vi.mocked(findHfr).mockReturnValueOnce({} as never)
+      vi.mocked(playHfr).mockImplementationOnce(async () => expect(keep).toHaveBeenCalledExactlyOnceWith([svc.listing().files[0].id]))
+      await handlers.playHfr(svc.listing().files[0].id)
+      expect(svc.playStats().total).toBe(1)
     } finally {
       await svc.close()
     }

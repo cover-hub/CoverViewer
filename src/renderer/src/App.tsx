@@ -186,6 +186,7 @@ function Shell() {
     JSON.stringify([
       catalog?.importedAt,
       settings.torrentTaste,
+      settings.trashedTaste,
       torrents.folder,
       torrents.scannedAt,
       settings.tasteMuted,

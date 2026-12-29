@@ -17,8 +17,11 @@ function setup() {
   let searches = [entry()]
   let revision = 'old'
   let codes = ['ABC-001']
+  /** 품번 → 발매일. 없으면 아주 예전 작품 */
+  const dates: Record<string, string> = {}
   const query = vi.fn(async () => codes)
-  const deps = { store, searches: () => searches, revision: () => revision, query, emit: vi.fn() }
+  const released = vi.fn(async (list: string[], since: number) => list.filter((c) => (dates[c] ?? '2000-01-01') > new Date(since).toISOString().slice(0, 10)))
+  const deps = { store, searches: () => searches, revision: () => revision, query, released, emit: vi.fn() }
   const alerts = new SavedSearchAlerts(deps)
   return {
     file,
@@ -26,6 +29,7 @@ function setup() {
     alerts,
     deps,
     query,
+    dates,
     searches: (v: SavedSearch[]) => {
       searches = v
     },
@@ -69,6 +73,32 @@ describe('저장 검색의 새 결과 알림', () => {
     await t.alerts.refresh()
     expect(t.alerts.status()[0].fresh).toEqual(['ABC-003'])
     t.store.flush()
+  })
+
+  it('발매 예정으로 먼저 실린 작품은 지난 기준 뒤에 발매되면 새 결과로 알린다 (그사이 확인 표시를 푼 옛 작품은 아니다)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-10T12:00:00Z') })
+    try {
+      const t = setup()
+      await t.alerts.setEnabled('내 검색', true)
+      // 12-20 발매작은 이미 데이터에 있었지만 발매 전이라 결과에 없었다. ABC-003은 확인 표시를 풀어 돌아온 옛 작품
+      t.dates['ABC-002'] = '2026-12-20'
+      t.codes(['ABC-001', 'ABC-002', 'ABC-003'])
+      vi.setSystemTime(new Date('2026-12-26T12:00:00Z'))
+      await t.alerts.capture()
+      expect(t.alerts.status()[0].fresh).toEqual(['ABC-002'])
+      // 바꾼 뒤에도 남고 새로 실린 작품과 함께 센다. 확인하면 다시 알리지 않는다
+      t.dates['ABC-004'] = '2026-12-25'
+      t.codes(['ABC-001', 'ABC-002', 'ABC-003', 'ABC-004'])
+      t.revision('new')
+      await t.alerts.refresh()
+      expect(t.alerts.status()[0].fresh).toEqual(['ABC-002', 'ABC-004'])
+      await t.alerts.seen('내 검색')
+      await t.alerts.capture()
+      expect(t.alerts.status()[0].fresh).toEqual([])
+      t.store.flush()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('조건 변경은 기준을 다시 만들고 검색 삭제는 그 알림만 지운다', async () => {
@@ -162,6 +192,20 @@ it('알림의 품번 집합은 기존 검색과 같은 연도·보유·제외·�
       expect(new Set(q.matchingCodes(req, ['ABC-002'], null))).toEqual(new Set(result.items.filter((w) => w.id !== null).map((w) => w.code)))
     }
   } finally {
+    close()
+  }
+})
+
+it('releasedCodes: 받은 품번 가운데 그 날 뒤에 오늘까지 발매된 것만 (그 날 발매·발매 예정·모르는 품번은 뺀다)', () => {
+  const { q, close } = openFakeCatalog(tmpDir('search-alert-released-'))
+  try {
+    const codes = ['ABC-001', 'ABC-004', 'XYZ-005', 'QQQ-006', 'ABC-999']
+    expect(q.releasedCodes(codes, '2025-01-01')).toEqual(['XYZ-005', 'QQQ-006'])
+    expect(q.releasedCodes(codes, '2026-01-01')).toEqual([])
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2025-02-10T00:00:00Z') })
+    expect(q.releasedCodes(codes, '2025-01-01')).toEqual(['XYZ-005'])
+  } finally {
+    vi.useRealTimers()
     close()
   }
 })

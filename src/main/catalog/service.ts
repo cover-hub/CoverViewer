@@ -36,7 +36,7 @@ import { logError } from '../appLog'
 import type { JsonStore } from '../jsonStore'
 import { RestartLimit, WorkerClient, type WorkerExit } from '../workerClient'
 import { afterCheckFailed, afterCheckOk, autoCheckDue, type CatalogState } from './checkSchedule'
-import { checkLatest, downloadDump, dumpDateFromName } from './dumpSource'
+import { checkLatest, downloadDump, dumpDateFromName, DumpsBlockedError } from './dumpSource'
 import { importDoneText } from './importSummary'
 import type { FollowTarget, FollowTargetRow } from './query/followTargets'
 import type { TasteRequest } from './query/taste'
@@ -65,6 +65,11 @@ export class CatalogService {
   matchingCodes(req: SearchRequest, exclude: string[], japanese: string | null): Promise<string[]> {
     if (!this.ready) return Promise.reject(new Error('작품 데이터가 준비되지 않았습니다'))
     return this.query.request('matchingCodes', req, exclude, japanese)
+  }
+  /** codes 가운데 after(YYYY-MM-DD)의 다음 날부터 오늘까지 발매된 품번 (저장 검색 알림) */
+  releasedCodes(codes: string[], after: string): Promise<string[]> {
+    if (!this.ready) return Promise.reject(new Error('작품 데이터가 준비되지 않았습니다'))
+    return this.query.request('releasedCodes', codes, after)
   }
   private query: WorkerClient<CatalogMethods>
   /** 검색 워커를 스스로 죽은 뒤 다시 띄운 때 (1분에 3번까지) */
@@ -184,6 +189,8 @@ export class CatalogService {
       job: this.job,
       latest: s.latest,
       lastCheck: s.lastCheck,
+      lastOk: s.lastOk,
+      checkFailed: s.failed,
       updateAvailable: !!(s.latest?.date && (!dumpDate || s.latest.date > dumpDate)),
     }
   }
@@ -345,6 +352,11 @@ export class CatalogService {
     return this.ready ? this.query.request('tasteScore', req, id) : null
   }
 
+  /** 품번마다의 취향 점수 (내 영상 › 정리 후보, 작품 데이터가 없으면 null) */
+  async ownedTaste(req: TasteRequest, codes: string[]): Promise<Record<string, number> | null> {
+    return this.ready ? this.query.request('ownedTaste', req, codes) : null
+  }
+
   /** 오늘 뒤에 발매될 작품의 품번 (새 작품을 봤다고 남길 때, 작품 데이터가 없으면 null) */
   async upcomingCodes(today: string): Promise<string[] | null> {
     return this.ready ? this.query.request('upcomingCodes', today) : null
@@ -436,8 +448,8 @@ export class CatalogService {
   // ---------- 새 데이터 ----------
 
   /**
-   * 목록 페이지를 한 번 읽어 최신 덤프를 확인한다. quiet는 켤 때의 자동 확인(autoCheck) 하나뿐이다: 화면에 진행·오류를 띄우지 않는다.
-   * 성공하면 그때부터 다시 한 달, 실패하면 하루 뒤 켤 때 한 번 다시 묻는다 (때는 checkSchedule.ts).
+   * 저장소에 물어 최신 덤프를 확인한다 (요청 1~2번, 내용은 받지 않음). quiet는 켤 때의 자동 확인(autoCheck) 하나뿐이다: 화면에 진행·오류를 띄우지 않는다.
+   * 성공하면 그때부터 다시 한 달, 실패하면 하루 뒤 켤 때 한 번 다시 묻는다. 사이트가 거부했으면 자동으로는 더 묻지 않는다 (때는 checkSchedule.ts).
    */
   async check(quiet = false): Promise<DumpInfo> {
     if (!quiet) this.setJob({ phase: 'check', bytes: 0, total: 0, message: '새 데이터 확인 중', startedAt: Date.now() })
@@ -448,7 +460,7 @@ export class CatalogService {
       else this.changed()
       return latest
     } catch (e) {
-      this.state.set(afterCheckFailed(this.state.get(), Date.now(), quiet))
+      this.state.set(afterCheckFailed(this.state.get(), Date.now(), quiet, e instanceof DumpsBlockedError))
       if (!quiet) this.setJob({ phase: 'error', bytes: 0, total: 0, message: `확인하지 못했습니다: ${errText(e)}`, startedAt: Date.now() })
       throw e
     }

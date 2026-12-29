@@ -546,9 +546,7 @@ describe('CatalogService 데이터를 여는 도중 검색 워커가 죽었을 �
 describe('CatalogService 자동 확인: 한 달 간격, 실패하면 하루 뒤 한 번', () => {
   const NOW = Date.UTC(2026, 10, 1, 9, 0, 0)
   const HOUR = 3_600_000
-  /** 목록 페이지에 보이는 최신 덤프 날짜 */
-  let pageDate = '2026-10-27'
-  /** 목록 페이지 요청 수 (진짜 네트워크 대신 net.ts의 fetch를 바꿔 끼운다) */
+  /** 저장소에 물은 수 (진짜 네트워크 대신 net.ts의 fetch를 바꿔 끼운다) */
   let asked = 0
   let online = true
 
@@ -556,11 +554,10 @@ describe('CatalogService 자동 확인: 한 달 간격, 실패하면 하루 뒤 
     const made = service(dir, [])
     asked = 0
     online = true
-    pageDate = '2026-10-27'
     setFetchImpl(async () => {
       asked++
       if (!online) throw new Error('연결할 수 없습니다')
-      return new Response(`<a href="https://s3.example.wasabisys.com/r18/r18dotdev_dump_${pageDate}.sql.gz">dump</a> (1.2 GB)`)
+      return new Response(null, { headers: { 'content-length': String(268.4 * 1024 * 1024) } })
     })
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(NOW)
@@ -581,7 +578,7 @@ describe('CatalogService 자동 확인: 한 달 간격, 실패하면 하루 뒤 
     state.set({ ...EMPTY_CATALOG_STATE, lastCheck: NOW - 30 * DAY })
     await svc.autoCheck()
     expect(asked).toBe(1)
-    expect(state.get()).toMatchObject({ lastCheck: NOW, retryAt: null, latest: { date: '2026-10-27', sizeText: '1.2 GB' } })
+    expect(state.get()).toMatchObject({ lastCheck: NOW, retryAt: null, latest: { date: '2026-10-27', sizeText: '268.4 MiB' } })
     // 일주일·29일 뒤에는 다시 묻지 않고, 30일 뒤에는 묻는다
     at(7 * DAY)
     await svc.autoCheck()
@@ -629,7 +626,7 @@ describe('CatalogService 자동 확인: 한 달 간격, 실패하면 하루 뒤 
     online = true
     await svc.autoCheck()
     expect(asked).toBe(3)
-    expect(state.get()).toMatchObject({ retryAt: null, latest: { date: '2026-10-27' } })
+    expect(state.get()).toMatchObject({ retryAt: null, latest: { date: '2026-12-01' } })
     state.flush()
     await svc.close()
   })
@@ -648,6 +645,44 @@ describe('CatalogService 자동 확인: 한 달 간격, 실패하면 하루 뒤 
     at(DAY + 2 * HOUR + 29 * DAY)
     await svc.autoCheck()
     expect(asked).toBe(2)
+    state.flush()
+    await svc.close()
+  })
+
+  it('이번 주 파일이 아직 없으면(404) 그 전 주까지만 묻고, 둘 다 없으면 실패 (막힌 것은 아니다)', async () => {
+    const { svc, state } = setup()
+    const urls: string[] = []
+    let have = '2026-10-20'
+    setFetchImpl(async (url, init) => {
+      expect(init?.method).toBe('HEAD')
+      urls.push(url)
+      return new Response(null, { status: url.includes(have) ? 200 : 404 })
+    })
+    expect(await svc.check()).toMatchObject({ date: '2026-10-20', sizeText: null })
+    expect(urls).toHaveLength(2)
+    have = '없음'
+    await expect(svc.check()).rejects.toThrow('찾지 못했습니다')
+    expect(urls).toHaveLength(4)
+    expect(svc.status()).toMatchObject({ checkFailed: 'error', latest: { date: '2026-10-20' } })
+    state.flush()
+    await svc.close()
+  })
+
+  it('저장소가 거부하면(403) 한 번만 묻고 자동 확인을 멈춘다. 아는 최신 덤프는 그대로', async () => {
+    const { svc, state } = setup()
+    await svc.check()
+    let refused = 0
+    setFetchImpl(async () => {
+      refused++
+      return new Response(null, { status: 403 })
+    })
+    at(HOUR)
+    await expect(svc.check()).rejects.toThrow('HTTP 403')
+    expect(refused).toBe(1)
+    expect(svc.status()).toMatchObject({ checkFailed: 'blocked', lastOk: NOW, lastCheck: NOW + HOUR, latest: { date: '2026-10-27' } })
+    at(100 * DAY)
+    await svc.autoCheck()
+    expect(refused).toBe(1)
     state.flush()
     await svc.close()
   })
@@ -682,7 +717,7 @@ describe('CatalogService 자동 확인: 한 달 간격, 실패하면 하루 뒤 
   })
 
   it('수동 "업데이트"도 확인이 실패하면 같은 규칙, 이미 최신이라고 끝나면 그때부터 다시 한 달', async () => {
-    const { dir } = await importFixture(twoWorksDump(), { prefix: 'svc-autocheck-update-' })
+    const { dir } = await importFixture(twoWorksDump(), { prefix: 'svc-autocheck-update-', dumpDate: '2026-10-27' })
     const { svc, state } = setup(dir)
     await svc.open()
     state.set({ ...EMPTY_CATALOG_STATE, lastCheck: NOW - 20 * DAY, retryAt: NOW - HOUR })
@@ -691,7 +726,7 @@ describe('CatalogService 자동 확인: 한 달 간격, 실패하면 하루 뒤 
     expect(state.get()).toMatchObject({ lastCheck: NOW, retryAt: NOW + DAY })
 
     online = true
-    pageDate = '2026-10-06' // 가진 데이터와 같은 날짜: 받지 않고 끝난다
+    // 가진 데이터(10-27)와 같은 날짜: 받지 않고 끝난다
     at(2 * HOUR)
     await svc.update()
     expect(svc.status().job).toMatchObject({ phase: 'done', message: expect.stringContaining('이미 최신') })

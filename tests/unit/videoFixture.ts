@@ -44,6 +44,7 @@ export function makeService(dir: string, over: Partial<VideoServiceDeps> & Pick<
     ffmpeg: () => null,
     qbit: () => ({ save: null, temp: null }),
     driveLabel: async () => null,
+    potplayerRereadMs: 0,
     ...over,
   })
 }

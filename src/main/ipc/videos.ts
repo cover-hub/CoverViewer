@@ -49,7 +49,10 @@ export function videoHandlers(svc: VideoService, win: () => BrowserWindow | null
     qbitInfo: () => svc.qbitInfo(),
     setRule: (rootId, rel, rule) => svc.setRule(String(rootId), String(rel), rule === 'nocode' || rule === 'skip' ? rule : null),
     play: async (fileId) => {
-      await openVideo(svc.pathOf(String(fileId)))
+      const file = svc.pathOf(String(fileId))
+      // 플레이어가 파일을 열기 전의 틈에 예약한 휴지통 보내기가 끼어들지 않게 먼저 취소한다 (아래 세 곳도)
+      svc.keepPlayed([String(fileId)])
+      await openVideo(file)
       svc.recordPlay(String(fileId))
     },
     // 도구는 나중에 넣거나 뺄 수 있어 부를 때마다 본다
@@ -59,11 +62,13 @@ export function videoHandlers(svc: VideoService, win: () => BrowserWindow | null
       if (!tools) throw new Error('고프레임 재생 도구가 없습니다 (CoverViewer\\tools\\hfr)')
       const file = svc.pathOf(String(fileId))
       if (/\.ifo$/i.test(file)) throw new Error('DVD는 고프레임으로 재생할 수 없습니다')
+      svc.keepPlayed([String(fileId)])
       await playHfr(tools, file)
       svc.recordPlay(String(fileId))
     },
     playRecent: async (record) => {
       const target = svc.recentFile(record)
+      svc.keepPlayed([target.file.id])
       await openVideo(target.path)
       svc.recordPlay(target.file.id)
     },
@@ -71,8 +76,10 @@ export function videoHandlers(svc: VideoService, win: () => BrowserWindow | null
     played: () => svc.playedMap(),
     // 이어서 재생: 재생목록을 써서 기본 플레이어로 연다 (연결된 드라이브의 파일만)
     playlist: async (fileIds, name) => {
-      const { entries, skipped } = svc.playlistEntries(strList(fileIds, 5000))
+      const ids = strList(fileIds, 5000)
+      const { entries, skipped } = svc.playlistEntries(ids)
       if (!entries.length) throw new Error('재생할 수 있는 파일이 없습니다 (드라이브가 연결돼 있는지 확인)')
+      svc.keepPlayed(ids)
       const file = await openPlaylist(playlistDir, String(name ?? '재생목록'), entries, (p) => shell.openPath(p))
       svc.recordPlaylist(String(name ?? '재생목록').slice(0, 200), entries.length)
       return { count: entries.length, skipped, file }
@@ -96,6 +103,7 @@ export function videoHandlers(svc: VideoService, win: () => BrowserWindow | null
     // 휴지통으로 (작품 탭에서 고른 것): 화면에서 확인 글을 보이고 한 번 더 물은 뒤에만 부른다. 윈도우 휴지통으로만 (영구 삭제 없음).
     // 화면이 보낸 요청은 trashRequestFrom이 다시 확인한다 (파일 번호는 글자로, 개수를 넘으면 자르지 않고 거절)
     trash: (req) => svc.trash(trashRequestFrom(req), (p) => shell.trashItem(p)),
+    cancelTrash: (fileIds) => svc.cancelTrash(strList(fileIds, 500)),
     // 중복 정리: 화면에서 계획을 보여 주고 한 번 더 물은 뒤에만 부른다. 지우는 것은 윈도우 휴지통으로만.
     dedupe: (req) => {
       const r = (req && typeof req === 'object' ? req : {}) as Partial<DedupeRequest>

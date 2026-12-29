@@ -91,6 +91,8 @@ export interface VideosApi {
   setRating(fileIds: string[], rating: number): Promise<RatingResult>
   /** 휴지통으로 (작품 탭에서 고른 파일): 같은 이름 자막도 함께 윈도우 휴지통으로 (영구 삭제 없음). 휴지통에 넣지 못하는 파일·재생 중인 파일은 그대로 두고 알린다 */
   trash(req: TrashRequest): Promise<TrashResult>
+  /** 휴지통 예약(VideoListing.pendingTrash)을 취소하고 취소한 수를 돌려준다. 파일은 그대로 둔다 */
+  cancelTrash(fileIds: string[]): Promise<number>
   /** 중복 정리 한 묶음: 남길 파일을 고른 자리에 두고 나머지는 윈도우 휴지통으로 (실패하면 남길 파일을 되돌린다) */
   dedupe(req: DedupeRequest): Promise<DedupeResult>
   /** 중복 정리 기록 (최근 것 먼저) */

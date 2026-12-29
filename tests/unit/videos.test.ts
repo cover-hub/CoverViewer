@@ -186,6 +186,16 @@ describe('옮긴 파일의 정한 품번', () => {
     expect(off.moved).toEqual([])
   })
 
+  it('폴더에는 있는데 정보를 못 읽은 파일은 목록에 없어도 사라진 것으로 보지 않는다', () => {
+    const key = fileKey('a', 'x.mp4')
+    const backup = [file('a', 'backup\\x.mp4')]
+    const assigned = { [key]: { code: 'SSIS-001', name: 'x.mp4', size: 100 } }
+    expect(carryAssigned(assigned, new Set(['a']), backup).moved).toHaveLength(1)
+    expect(carryAssigned(assigned, new Set(['a']), backup, new Set([key]))).toEqual({ assigned, moved: [] })
+    const renames = [{ id: '1', root: 'a', from: 'old.mp4', to: 'x.mp4', subs: [], at: 1, undone: false }]
+    expect(markMovedRenames(renames, new Set(['a']), backup, new Set([key]))).toBe(renames)
+  })
+
   it('예전 기록(이름·크기 없음)은 지금 파일로 채운다', () => {
     const r = carryAssigned({ [fileKey('a', 'x.mp4')]: { code: 'SSIS-001' } }, new Set(['a']), [file('a', 'x.mp4', 42)])
     expect(r.assigned[fileKey('a', 'x.mp4')]).toEqual({ code: 'SSIS-001', name: 'x.mp4', size: 42 })

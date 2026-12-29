@@ -38,6 +38,8 @@ export interface ViewerKey {
   metaKey: boolean
   shiftKey: boolean
   typing: boolean
+  /** 누르고 있어 되풀이된 것 (KeyboardEvent.repeat) */
+  repeat?: boolean
 }
 
 /** 뷰어가 키로 하는 일 */
@@ -67,6 +69,7 @@ export type ViewerCommand =
  *  - back: 뒤로 가기. 먼저 막고(기본 동작·뒤 화면) 샘플·영상이면 표지로(toCover), 표지면 뒤로
  *  - forward: 앞으로 가기 (뒤로 가기로 떠난 비슷한 작품으로). 갈 곳이 없어도 막는다 (뒤 화면이 움직이지 않게)
  *  - rate: 내 평점 (내 파일이 있을 때만 막고 바꾼다)
+ *  - held: 한 번만 할 일의 키를 누르고 있다. 다시 하지 않고 뒤 화면으로도 보내지 않는다
  *  - command: 할 일을 한 뒤 뒤 화면으로 보내지 않고, 한 일이 있으면 기본 동작도 막는다 (null = 모르는 키)
  */
 export type ViewerKeyAction =
@@ -75,12 +78,24 @@ export type ViewerKeyAction =
   | { kind: 'back'; toCover: boolean }
   | { kind: 'forward' }
   | { kind: 'rate'; rating: number }
+  | { kind: 'held' }
   | { kind: 'command'; command: ViewerCommand | null }
 
 const command = (c: ViewerCommand | null): ViewerKeyAction => ({ kind: 'command', command: c })
 
-/** cover: 지금 표지를 보고 있음 (샘플 이미지·샘플 영상이 아님). sample: 샘플 이미지를 보는 중 (←/→는 샘플 넘기기) */
+/** 누르고 있으면 되풀이하는 일: 넘기기와 확대·축소뿐이다. 나머지(확인·즐겨찾기·재생·평점·저장·켜고 끄기·닫기)는 한 번만 한다 */
+const REPEATS: ReadonlySet<ViewerCommand> = new Set(['prev', 'next', 'prevSample', 'nextSample', 'zoomIn', 'zoomOut'])
+
+/** 키 → 할 일. 누르고 있어 되풀이된 키는 REPEATS만 다시 한다 (훑는 모드에서 C를 누르고 있어 안 본 작품까지 확인하거나, P로 재생이 여러 번 되지 않게) */
 export function viewerKeyAction(k: ViewerKey, state: { cover: boolean; sample?: boolean }): ViewerKeyAction {
+  const a = keyAction(k, state)
+  if (!k.repeat || a.kind === 'typing' || a.kind === 'ignore') return a
+  if (a.kind === 'command' && (a.command === null || REPEATS.has(a.command))) return a
+  return { kind: 'held' }
+}
+
+/** cover: 지금 표지를 보고 있음 (샘플 이미지·샘플 영상이 아님). sample: 샘플 이미지를 보는 중 (←/→는 샘플 넘기기) */
+function keyAction(k: ViewerKey, state: { cover: boolean; sample?: boolean }): ViewerKeyAction {
   if (k.typing) return { kind: 'typing', blur: k.key === 'Escape' }
   // 뒤로 가기 (Alt+←, Backspace)
   const nav = shortcutAction(NAV_SHORTCUTS, k)

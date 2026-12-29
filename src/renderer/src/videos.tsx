@@ -4,12 +4,12 @@ import { snapshotStore, type SnapshotStore } from './snapshotStore'
 import { useSnapshot } from './useSnapshot'
 import { IMG_SCHEME } from '@shared/constants'
 import type { WorkSummary } from '@shared/types'
-import type { RecentPlay, PlayEntry, VideoFile, VideoListing, VideoRootInfo, VideoStatus } from '@shared/videoTypes'
+import type { MoveEntry, RecentPlay, PlayEntry, VideoFile, VideoListing, VideoRootInfo, VideoStatus } from '@shared/videoTypes'
 import { findActressFolders, type ActressFolder } from './actressFolders'
 import { useConfirm } from './confirm'
 import { confirmFiles } from './confirmFiles'
 import { createDupIndex, findNoCodeGroups, type DupGroup } from './dups'
-import { afterPlay, afterPlayRequest, EMPTY_AFTER_PLAY, ratingFeedback, type AfterPlayPrompt, type RatingFeedback } from './ratingAfterPlay'
+import { afterPlay, afterPlayRequest, EMPTY_AFTER_PLAY, ratingFeedback, runAfterPlayTrash, type AfterPlayPrompt, type RatingFeedback } from './ratingAfterPlay'
 import { useApp } from './store'
 import { errMsg } from './util'
 import { workPlayback, isCardWork, subtitleSummary, TORRENT_RATING_WARNING, type Owned } from './videoFormat'
@@ -43,9 +43,12 @@ interface VideosState {
   reviewCount: number
   /** 내 평점(0~4)을 파일 이름의 ㅁ 부분에 쓴다. 토렌트 폴더 파일은 설정 켬이면 한 번 더 묻는다. */
   rate(files: VideoFile[], rating: number): Promise<RatingFeedback>
-  /** 재생하고 돌아왔을 때의 평점 알림 (실패·취소하면 남겨 둔다) */
+  /** 재생하고 돌아왔을 때의 평점·휴지통 알림 (실패·취소하면 남겨 둔다) */
   ratingPrompt: AfterPlayPrompt | null
   ratePrompt(prompt: AfterPlayPrompt, rating: number): Promise<void>
+  trashPrompt(prompt: AfterPlayPrompt): Promise<void>
+  /** 알림에서 연 옮기기 창이 그 파일을 옮겼다: 알림이 새 자리의 파일을 가리키게 한다 */
+  movedPrompt(token: number, entry: MoveEntry): void
   dismissRatingPrompt(token: number): void
   /** 평점을 바꾸는 중인 파일 (새 목록이 올 때까지, 두 번 누르기 막기) */
   ratingBusy: Set<string>
@@ -300,6 +303,35 @@ export function VideosProvider({ children }: { children: ReactNode }) {
     [listing?.files, rate],
   )
 
+  const trashPrompt = useCallback(
+    async (prompt: AfterPlayPrompt) => {
+      if (trashLock.current) return
+      trashLock.current = true
+      setTrashBusy(true)
+      try {
+        let valid: (() => boolean) | null = null
+        const result = await runAfterPlayTrash(prompt.file, listingNow.current?.files ?? [], roots, isOnline, {
+          qbitConfirm: settings.qbitConfirm,
+          confirm: (text, file) => {
+            if (!valid) {
+              const unchanged = confirmFiles([file], listingNow.current)
+              valid = () => unchanged(listingNow.current)
+            }
+            return confirm(text, valid)
+          },
+          trash: (req) => api.trash(req),
+          toast,
+        })
+        dispatchAfter({ type: 'trashed', token: prompt.token, result })
+      } finally {
+        trashLock.current = false
+        setTrashBusy(false)
+      }
+    },
+    [roots, isOnline, settings.qbitConfirm, confirm, toast],
+  )
+
+  const movedPrompt = useCallback((token: number, entry: MoveEntry) => dispatchAfter({ type: 'moved', token, entry }), [])
   const dismissRatingPrompt = useCallback((token: number) => dispatchAfter({ type: 'dismiss', token }), [])
 
   const makeSubtitles = useCallback(
@@ -343,6 +375,8 @@ export function VideosProvider({ children }: { children: ReactNode }) {
       rate,
       ratingPrompt: settings.ratingAfterPlay ? after.prompt : null,
       ratePrompt,
+      trashPrompt,
+      movedPrompt,
       dismissRatingPrompt,
       ratingBusy,
       dups,
@@ -371,6 +405,8 @@ export function VideosProvider({ children }: { children: ReactNode }) {
       settings.ratingAfterPlay,
       after.prompt,
       ratePrompt,
+      trashPrompt,
+      movedPrompt,
       dismissRatingPrompt,
       ratingBusy,
       dups,

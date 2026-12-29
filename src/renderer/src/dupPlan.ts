@@ -3,10 +3,10 @@
 import { splitExt } from '@shared/rating'
 import { dirOf } from '@shared/videoPaths'
 import type { DedupeEntry, DedupeRequest, DedupeResult, PendingDedupe, VideoFile, VideoRootInfo } from '@shared/videoTypes'
-import { adoptDefault, finalName, maxRating, needsPick, pickKeep, pickPlace, type DupGroup } from './dups'
+import { adoptDefault, finalName, lengthGap, lengthsDiffer, maxRating, needsPick, pickKeep, pickPlace, type DupGroup } from './dups'
 import { SEP } from './moveHelpers'
 import { formatBytes } from './util'
-import { placeOf } from './videoFormat'
+import { formatDuration, placeOf } from './videoFormat'
 
 const dedupePathsText = (p: PendingDedupe) =>
   `원래 자리: ${typeof p.keep === 'string' ? p.keep : '알 수 없음'}\n임시 파일: ${typeof p.staged === 'string' ? p.staged : '알 수 없음'}${typeof p.target === 'string' ? `\n최종 자리: ${p.target}` : ''}`
@@ -47,7 +47,7 @@ export interface DupPlan {
 
 /**
  * 묶음의 선택: 사용자가 고른 것(picked) 위에 dups.ts의 기본값을 채운다. 카드(DupGroupCard)와 한꺼번에 정리가 같은 값을 쓴다.
- * 판이 다르거나 미리 고르지 않는 묶음(needsPick)은 남길 파일을 고르기 전까지 keep이 null이다.
+ * 판이나 길이가 크게 다르거나 미리 고르지 않는 묶음(needsPick)은 남길 파일을 고르기 전까지 keep이 null이다.
  */
 export function dupChoice(g: DupGroup, picked: Partial<DupChoice>, inActressFolder: (f: VideoFile) => boolean): DupChoice {
   // 고른 파일이 묶음에 없으면(평점을 바꿔 파일 번호가 바뀜 등) 고르지 않은 것으로 본다
@@ -155,9 +155,34 @@ export function dedupeRequest(g: DupGroup, c: DupChoice, plan: DupPlan): DedupeR
   }
 }
 
-/** "정리"를 누른 뒤 확인 창의 글: 계획의 글 + 비슷함·연번 이름·토렌트 폴더 주의 */
+/** 남길 파일과 길이가 다른 파일을 휴지통으로 보낼 때의 주의 ('' = 없음). 본편을 버리고 광고·잘린 파일을 남기지 않게 두 길이를 나란히 적는다 */
+export function lengthWarning(files: VideoFile[], keep: VideoFile): string {
+  const others = files.filter((f) => f !== keep)
+  const known = (f: VideoFile): f is VideoFile & { duration: number } => !!f.duration && Number.isFinite(f.duration)
+  if (known(keep)) {
+    const differ = others.filter(known).filter((f) => Math.abs(f.duration - keep.duration) > BATCH_LENGTH_GAP)
+    if (differ.length) {
+      const longest = differ.reduce((a, f) => (f.duration > a.duration ? f : a))
+      const list = `남길 파일 ${formatDuration(keep.duration)} ↔ 휴지통으로 ${differ.map((f) => formatDuration(f.duration)).join(', ')}`
+      return longest.duration > keep.duration
+        ? `주의: 남길 파일이 더 짧습니다 (${list}). 광고·예고편이나 잘린 파일을 남기고 본편을 버리는 것은 아닌지 재생해 확인하세요.`
+        : `주의: 길이가 다릅니다 (${list}). 같은 영상인지 한 번 더 보세요.`
+    }
+  }
+  const unknown = others.filter((f) => !known(f) || !known(keep))
+  if (unknown.length && lengthsDiffer([keep, ...unknown]))
+    return '주의: 길이를 모르는 파일이 있고 크기가 크게 다릅니다. 광고·예고편이나 잘린 파일을 남기는 것은 아닌지 재생해 확인하세요.'
+  // 기본값은 해상도가 먼저라, 한쪽 정보만 읽혔으면 그쪽(잘린 파일일 수도 있다)이 골라진다
+  return unknown.some((f) => known(f) !== known(keep) && f.size !== keep.size)
+    ? '주의: 길이를 아직 모르는 파일이 있어 견주지 못했습니다. 잘린 파일을 남기는 것은 아닌지 재생해 확인하세요.'
+    : ''
+}
+
+/** "정리"를 누른 뒤 확인 창의 글: 계획의 글 + 길이 다름·비슷함·연번 이름·토렌트 폴더 주의 */
 export function dedupeConfirmText(g: DupGroup, plan: DupPlan): string {
   const text = ['이렇게 정리할까요?', '', `남길 파일: ${plan.keep.name} (${formatBytes(plan.keep.size)})`, ...plan.lines.map((l) => `· ${l}`)]
+  const length = lengthWarning(g.files, plan.keep)
+  if (length) text.push('', length)
   if (g.nocode === 'similar') text.push('', '주의: 크기가 다른 "비슷한" 영상입니다. 장면과 길이를 비교해 같은 영상인지 확인했는지 한 번 더 보세요.')
   else if (g.series) text.push('', '주의: 이름이 연번입니다 (1편·2편일 수 있음). 같은 영상인지 확인했는지 한 번 더 보세요.')
   if (plan.torrent) text.push('', '주의: qBittorrent 저장 폴더의 파일을 옮기거나 지우거나 이름을 바꿉니다. 공유 중이면 qBittorrent에서 파일 없음 오류가 납니다.')
@@ -176,7 +201,7 @@ export function undoDedupeConfirmText(e: Pick<DedupeEntry, 'from' | 'to' | 'tras
 
 /**
  * 이 묶음을 정리할 수 없는 까닭 (정리할 수 있으면 null). 연결 안 된 드라이브 → DVD 폴더 → 남길 파일을 못 고름 순서로 본다.
- * keepFile: 남길 파일 (판이 다르거나 품번 없는 "비슷함"·연번 이름이면 사용자가 고르기 전까지 null)
+ * keepFile: 남길 파일 (판·길이가 다르거나 품번 없는 "비슷함"·연번 이름이면 사용자가 고르기 전까지 null)
  */
 export function dedupeBlockedReason(g: DupGroup, keepFile: VideoFile | null, roots: Map<string, VideoRootInfo>, isOnline: (f: VideoFile) => boolean): string | null {
   const offline = g.files.filter((f) => !isOnline(f))
@@ -190,8 +215,16 @@ export function dedupeBlockedReason(g: DupGroup, keepFile: VideoFile | null, roo
           ? '크기가 다른 비슷한 영상입니다. 장면·길이·해상도를 비교해 남길 파일을 고르거나 중복 아님으로 두세요'
           : g.nocode
             ? '이름이 연번입니다 (1편·2편일 수 있음). 장면을 비교해 남길 파일을 고르거나 중복 아님으로 두세요'
-            : '판이 다릅니다. 남길 파일을 고르거나 중복 아님으로 두세요'
+            : lengthsDiffer(g.files)
+              ? `${g.editions ? '판과 길이가' : '길이가'} 크게 다릅니다${lengthText(g.files)}. 짧은 쪽이 광고·예고편이거나 잘린 파일일 수 있으니 재생해 보고 남길 파일을 고르세요`
+              : '판이 다릅니다. 남길 파일을 고르거나 중복 아님으로 두세요'
         : null
+}
+
+/** 길이 범위 글 (아는 길이끼리는 비슷하면 크기 때문에 걸린 것이다) */
+const lengthText = (files: VideoFile[]) => {
+  const range = lengthGap(files)
+  return range ? ` (${formatDuration(range[0])} ↔ ${formatDuration(range[1])})` : ' (길이를 아직 모르지만 크기가 크게 다름)'
 }
 
 // ---------- 바로 정리할 수 있는 것 한꺼번에 (소유자 승인 2026-10-12) ----------

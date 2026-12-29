@@ -17,6 +17,7 @@ export function fixture(run: string, libraryChanged: (code: string, entry: Libra
     searchDefaults: { filters: { hideChecked: false, hideViewed: false, upcoming: false }, exclude: [] },
     cardSize: 'small',
     coverMode: 'front',
+    playLabel: ['quality'],
     titleLang: 'ja',
     genreKorean: true,
     nameKorean: true,
@@ -51,6 +52,7 @@ export function fixture(run: string, libraryChanged: (code: string, entry: Libra
     tasteBoostFactors: {},
     torrentDir: '',
     torrentTaste: false,
+    trashedTaste: true,
     potplayerRead: false,
     ratingAfterPlay: true,
     qbitConfirm: true,
@@ -64,7 +66,7 @@ export function fixture(run: string, libraryChanged: (code: string, entry: Libra
     titleEn: null,
     titleKo: null,
     date: '2025-01-01',
-    actresses: [],
+    actresses: [{ id: 9, name: '合成俳優', ko: '합성 배우' }],
   }))
   const listing: VideoListing = {
     roots: ['source', 'target'].map((id) => ({
@@ -118,10 +120,12 @@ export function fixture(run: string, libraryChanged: (code: string, entry: Libra
     savedSearches: [] as SavedSearch[],
     alerts: [] as SearchAlertStatus[],
     subtitleFound: false,
+    /** 작품 번호를 바꿔 새 작품 데이터를 흉내 낸다 */
+    works,
     checkFails: false,
   }
   const mock = {
-    settings: { get: async () => settings },
+    settings: { get: async () => settings, set: async (patch) => Object.assign(settings, patch) },
     app: {
       getTabState: async () => null,
       saveTabState: async () => {},
@@ -161,7 +165,20 @@ export function fixture(run: string, libraryChanged: (code: string, entry: Libra
     },
     history: { list: async () => [], add: async () => {} },
     catalog: {
-      status: async () => ({ ready: true, works: 2, actresses: 0, dumpDate: null, importedAt: 1, dbBytes: 0, job: null, latest: null, lastCheck: null, updateAvailable: false }),
+      status: async () => ({
+        ready: true,
+        works: 2,
+        actresses: 0,
+        dumpDate: null,
+        importedAt: 1,
+        dbBytes: 0,
+        job: null,
+        latest: null,
+        lastCheck: null,
+        lastOk: null,
+        checkFailed: null,
+        updateAvailable: false,
+      }),
       watchReport: async () => null,
     },
     names: { list: async () => ({}) },
@@ -242,6 +259,7 @@ export function fixture(run: string, libraryChanged: (code: string, entry: Libra
     },
     similar: async () => [],
     taste: async () => null,
+    ownedTaste: async () => ({ 'FLOW-001': 12 }),
     interestShift: async () => null,
     covers: { override: async () => null, info: async () => ({ url: 'https://example.invalid/cover.png', width: 400, height: 560, source: 'cache' as const }) },
     videos: {
@@ -270,6 +288,11 @@ export function fixture(run: string, libraryChanged: (code: string, entry: Libra
       requestThumbs: async () => {},
       moves: async () => [],
       dedupes: async () => [],
+      cancelTrash: async (ids) => {
+        const before = listing.pendingTrash ?? []
+        listing.pendingTrash = before.filter((x) => !ids.includes(x.id))
+        return before.length - listing.pendingTrash.length
+      },
       discardDedupeJournal: async (token) => {
         if (!listing.pendingDedupe || listing.dedupeToken !== token) throw new Error('확인한 정리 기록이 바뀌었습니다')
         const note = `중복 정리 진행 기록만 버렸습니다. 파일은 그대로 두었습니다.\n보관한 파일 위치: ${listing.pendingDedupe.staged}`

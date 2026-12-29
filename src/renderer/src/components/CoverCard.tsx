@@ -5,7 +5,7 @@ import type { Settings, WorkSummary } from '@shared/types'
 import { useApp, useKoTitles, useViewerActions } from '../store'
 import { toViewerPaging, type GridPaging } from '../viewerPaging'
 import { errMsg, formatDate, personLabel, titleOf } from '../util'
-import { playbackInfo, workPlayback, playedLabel, useVideoActions, useVideos, workRating } from '../videos'
+import { playbackInfo, workPlayback, playedLabel, trashedBadge, useVideoActions, useVideos, workRating } from '../videos'
 import { CodeLinkIcon } from './CodeLinks'
 import { CompareToggle } from './CompareView'
 import { ListAddButton } from './WorkLists'
@@ -50,20 +50,22 @@ export const CoverCard = memo(function CoverCard({
 }) {
   const { settings, library, history, patchLibrary, toast, catalog, names, received } = useApp()
   const title = useKoTitles((titles) => titleOf(item, settings, titles))
-  const { mine, roots, isOnline, play, lastPlay, recordFile, trashBusy } = useVideos((v) => ({
+  const { mine, roots, isOnline, play, lastPlay, trashedAt, recordFile, trashBusy } = useVideos((v) => ({
     mine: v.owned.get(item.code),
     roots: v.roots,
     isOnline: v.isOnline,
     play: v.play,
-    lastPlay: v.owned.has(item.code) ? v.played.get(item.code) : undefined,
+    lastPlay: v.owned.has(item.code) || v.listing?.trashed?.[item.code] ? v.played.get(item.code) : undefined,
+    trashedAt: v.listing?.trashed?.[item.code]?.at,
     recordFile: playRecord?.fileId ? v.listing?.files.find((f) => f.id === playRecord.fileId) : undefined,
     trashBusy: v.trashBusy,
   }))
   const { playWork, trash } = useVideoActions()
   const torrent = received.get(item.code)
   const playable = playRecord ? !!recordFile && isOnline(recordFile) : !!mine?.online
-  const playback = playbackInfo(playRecord ? (recordFile ? [recordFile] : []) : workPlayback(mine, isOnline), !!playRecord)
+  const playback = playbackInfo(playRecord ? (recordFile ? [recordFile] : []) : workPlayback(mine, isOnline), !!playRecord, settings.playLabel)
   const rating = workRating(mine)
+  const trashed = trashedAt === undefined ? null : trashedBadge(trashedAt, lastPlay)
   const [retry, setRetry] = useState(0)
   // 상태를 주소와 함께 기억한다 (주소가 바뀌면 저절로 "불러오는 중"이 된다).
   const [loaded, setLoaded] = useState<{ src: string; ok: boolean } | null>(null)
@@ -163,9 +165,14 @@ export const CoverCard = memo(function CoverCard({
               <Rating value={rating} />
             </span>
           )}
-          {lastPlay && (
+          {lastPlay && !trashed && (
             <span className="badge badge-dim badge-played" title={playedLabel(lastPlay)}>
               본 적 있음
+            </span>
+          )}
+          {trashed && (
+            <span className="badge badge-dim badge-trashed" title={trashed.title}>
+              <Icon name="trash" size={11} /> {trashed.text}
             </span>
           )}
           {mine && <NewBadge files={mine.files} className="badge badge-new" />}
@@ -189,7 +196,7 @@ export const CoverCard = memo(function CoverCard({
             }}
           >
             <Icon name="play" size={12} fill />
-            <span className="own-play-label">{playback.text}</span>
+            <span className="own-play-label">{playback.short}</span>
           </button>
         )}
         {mine && (

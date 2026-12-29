@@ -215,9 +215,10 @@ export async function runTrashPick(
 
 /** 휴지통으로 보낸 뒤의 알림 */
 export function trashSummary(r: TrashResult): string {
-  const parts = [
-    r.trashed ? `휴지통으로 보냈습니다: 영상 ${r.trashed}개${r.subs ? `, 자막 ${r.subs}개` : ''} (윈도우 휴지통에서 되살릴 수 있습니다)` : '휴지통으로 보낸 파일이 없습니다',
-  ]
+  const parts: string[] = []
+  if (r.trashed) parts.push(`휴지통으로 보냈습니다: 영상 ${r.trashed}개${r.subs ? `, 자막 ${r.subs}개` : ''} (윈도우 휴지통에서 되살릴 수 있습니다)`)
+  if (r.queued) parts.push(`휴지통 보내기 ${r.queued}개를 기다립니다. 재생·공유가 끝나 파일이 풀리면 자동으로 휴지통으로 보냅니다 (취소는 내 영상 위쪽의 휴지통 예약에서)`)
+  if (!parts.length) parts.push('휴지통으로 보낸 파일이 없습니다')
   if (r.failed.length) parts.push(`그대로 둔 것 ${r.failed.length}개: ${r.failed[0].name} — ${r.failed[0].reason}${r.failed.length > 1 ? ` 외 ${r.failed.length - 1}개` : ''}`)
   if (r.warnings.length) parts.push(`${r.warnings[0]}${r.warnings.length > 1 ? ` 외 ${r.warnings.length - 1}개` : ''}`)
   return parts.join(' · ')

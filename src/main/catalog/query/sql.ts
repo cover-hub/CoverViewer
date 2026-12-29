@@ -17,8 +17,8 @@ export const MAX_CODES = 2000
 export const BIG_TERM = 20_000
 
 /** 일본 날짜 (발매일 기준) */
-export function jpToday(): string {
-  return new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)
+export function jpToday(now = Date.now()): string {
+  return new Date(now + 9 * 3600_000).toISOString().slice(0, 10)
 }
 
 /** 작품과 여러 대 여러로 이어진 조건 (나머지 제작사·레이블·시리즈는 work 표의 열) */
@@ -40,6 +40,43 @@ export function likeArg(s: string): string {
 
 export function ftsPhrase(s: string): string {
   return `"${s.replace(/"/g, '""')}"`
+}
+
+/**
+ * 전각·반각이 갈리는 문장 부호. 검색어는 cleanText(NFKC)로 반각이 되지만 저장된 제목·이름은 원문 그대로(전각 "！"·"～" 등)라 그대로 맞대면 어긋난다.
+ * "レ○プ"의 ○ 같은 그림 글자는 바뀌지 않으므로 넣지 않는다.
+ */
+const MARK = /[\p{P}$+<=>^`|~\s]/u
+const MARKS = /[\p{P}$+<=>^`|~]+/u
+
+/** 문장 부호·띄어쓰기 자리는 아무 글자 하나로 보는 LIKE 값 ("SALE!!" → "%SALE__%"). 부호뿐이면 글자 그대로 */
+export function looseLikeArg(s: string): string {
+  const chars = [...s]
+  if (chars.every((c) => MARK.test(c))) return likeArg(s)
+  return `%${chars.map((c) => (MARK.test(c) ? '_' : c)).join('')}%`
+}
+
+/** 제목에서 찾을 낱말. 3글자 이상(long)은 제목 색인으로, 짧은 것은 like로 찾는다 */
+export interface TitleWord {
+  text: string
+  like: string
+  long: boolean
+}
+
+/** 검색어를 띄어쓰기와 문장 부호에서 나눈다. 나눈 조각이 모두 짧으면("S.A") 엉뚱한 제목이 많이 걸리지 않게 부호 자리만 비운 한 낱말로 둔다 */
+export function titleWords(text: string): TitleWord[] {
+  const word = (s: string, like = likeArg(s)): TitleWord => ({ text: s, like, long: [...s].length >= 3 })
+  const raw = text.split(/\s+/).filter(Boolean)
+  const out = new Map<string, TitleWord>()
+  for (const w of raw) {
+    const pieces = w.split(MARKS).filter(Boolean)
+    if (pieces.length > 1 && pieces.every((p) => [...p].length < 3)) {
+      const inner = w.slice(w.indexOf(pieces[0]), w.lastIndexOf(pieces[pieces.length - 1]) + pieces[pieces.length - 1].length)
+      out.set(inner, { text: inner, like: looseLikeArg(inner), long: false })
+    } else for (const p of pieces) out.set(p, word(p))
+  }
+  // 부호만 친 검색("!!")은 친 그대로 찾는다 (조건이 사라져 전체 작품이 나오지 않게)
+  return out.size ? [...out.values()] : raw.map((w) => word(w))
 }
 
 /** DMM 배우 사진: "aoi_tukasa.jpg" 또는 "mari4" */

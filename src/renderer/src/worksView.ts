@@ -4,18 +4,19 @@ import type { PlayEntry, VideoFile } from '@shared/videoTypes'
 import { byNumber, orderBy, type SortDir } from './sortView'
 import { bestFile, isCardWork, isFresh, NEW_FILTER_MS, resLabel, workRating, type Owned } from './videoFormat'
 
-/** 보기: 전체 · 새로 들어온 것 · 안 본 것 · 자막 없음 · 화질 낮음 · 연결됨 · 드라이브 빠짐 · 같은 작품 여러 파일 */
-export type WorksShow = 'all' | 'new' | 'unplayed' | 'nosub' | 'lowres' | 'online' | 'offline' | 'dup'
+/** 보기: 전체 · 새로 들어온 것 · 안 본 것 · 봤지만 평점 없는 것 · 자막 없음 · 화질 낮음 · 연결됨 · 드라이브 빠짐 · 같은 작품 여러 파일 */
+export type WorksShow = 'all' | 'new' | 'unplayed' | 'unrated' | 'nosub' | 'lowres' | 'online' | 'offline' | 'dup'
 /** 함께 걸 수 있는 보기 조건 ("전체"는 아무 조건도 없음) */
 export type WorksPick = Exclude<WorksShow, 'all'>
 /** 고른 보기 조건: 종류마다 하나까지, SHOW_ORDER 순서. 빈 목록이 "전체" */
 export type WorksShows = readonly WorksPick[]
 
-export const SHOW_ORDER: readonly WorksPick[] = ['new', 'unplayed', 'nosub', 'lowres', 'online', 'offline', 'dup']
-/** 조건의 종류. 다른 종류끼리는 함께(모두 맞는 것만) 걸리고, 같은 종류(연결됨·드라이브 빠짐) 안에서는 하나만 */
+export const SHOW_ORDER: readonly WorksPick[] = ['new', 'unplayed', 'unrated', 'nosub', 'lowres', 'online', 'offline', 'dup']
+/** 조건의 종류. 다른 종류끼리는 함께(모두 맞는 것만) 걸리고, 같은 종류(재생 안 함·평점 밀림, 연결됨·드라이브 빠짐) 안에서는 하나만 */
 export const SHOW_KIND: Record<WorksPick, 'new' | 'play' | 'sub' | 'res' | 'drive' | 'dup'> = {
   new: 'new',
   unplayed: 'play',
+  unrated: 'play',
   nosub: 'sub',
   lowres: 'res',
   online: 'drive',
@@ -68,6 +69,8 @@ function showMatch(s: WorksPick, code: string, o: Owned, played: Map<string, Pla
       return isNew(o)
     case 'unplayed':
       return !played.has(code)
+    case 'unrated':
+      return played.has(code) && !workRating(o)
     case 'nosub':
       return noSubs(o)
     case 'lowres':
@@ -133,6 +136,7 @@ export function worksCounts(
     all: count([], rate),
     new: on('new'),
     unplayed: on('unplayed'),
+    unrated: on('unrated'),
     nosub: on('nosub'),
     lowres: on('lowres'),
     online: on('online'),

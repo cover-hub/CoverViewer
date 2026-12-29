@@ -122,7 +122,7 @@ export function shortcutGroups(route: Route, viewer: boolean): { title: string; 
   if (route.name === 'search') {
     groups.push({ title: '검색', rows: SEARCH_SHORTCUTS }, { title: '검색창 안', rows: SEARCH_INPUT_SHORTCUTS })
   }
-  const cards = route.name === 'search' || route.name === 'library' || route.name === 'picks' || (route.name === 'videos' && ['works', 'browse'].includes(route.tab))
+  const cards = route.name === 'search' || route.name === 'library' || route.name === 'picks' || (route.name === 'videos' && ['works', 'browse', 'cleanup'].includes(route.tab))
   if (cards) groups.push({ title: '표지 카드', rows: CARD_SHORTCUTS })
   if (route.name === 'videos' && route.tab === 'recent') groups.push({ title: '표지 카드', rows: CARD_SHORTCUTS.filter((s) => s.action === 'openCard') })
   groups.push({ title: '화면 이동·도움말', rows: [...NAV_SHORTCUTS, HELP_SHORTCUT] })

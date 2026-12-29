@@ -3,6 +3,10 @@ import type { HideOptions } from './hideRules'
 export type CardSize = 'small' | 'medium' | 'large'
 /** front: 앞표지(오른쪽 절반)만 세로로, full: 가로 표지 전체 */
 export type CoverMode = 'front' | 'full'
+/** 카드 ▶ 버튼에 쓸 것. action: 보통 재생의 "재생" 글자 (부·이어 재생 안내는 고르지 않아도 늘 보인다) */
+export type PlayLabelPart = 'action' | 'quality' | 'name'
+/** 버튼에 보이는 순서 */
+export const PLAY_LABEL_PARTS: readonly PlayLabelPart[] = ['action', 'quality', 'name']
 export type TitleLang = 'ja' | 'en' | 'ko'
 /** 검색 정렬. scale: 대작순 (제작 규모 신호로 추정한 순서, 판매량·인기 아님. main의 catalog/rank.ts) */
 export type SortKey = 'date' | 'date-asc' | 'code' | 'code-desc' | 'taste' | 'scale'
@@ -18,6 +22,8 @@ export interface Settings {
   searchDefaults: SearchDefaults
   cardSize: CardSize
   coverMode: CoverMode
+  /** 카드 오른쪽 위 ▶ 버튼에 보일 것 (기본은 화질만, 비우면 "재생") */
+  playLabel: PlayLabelPart[]
   titleLang: TitleLang
   genreKorean: boolean
   /** 배우·감독 이름을 한글로 (한자는 작게) */
@@ -33,7 +39,7 @@ export interface Settings {
   /** 할 일이 없으면 몇 분 뒤 번역 서버를 끌지 (GPU 메모리 비우기) */
   translateIdleMin: number
   blurThumbs: boolean
-  /** 켤 때 새 작품 데이터가 있는지 확인: 한 달에 한 번, 실패하면 하루 뒤 한 번만 다시 (목록 페이지 1번 요청) */
+  /** 켤 때 새 작품 데이터가 있는지 확인: 한 달에 한 번, 실패하면 하루 뒤 한 번만 다시 (저장소에 1~2번 묻기) */
   autoCheckData: boolean
   /** 앱 밖에서 품번을 복사하고 돌아오면 열기를 제안 */
   clipboardWatch: boolean
@@ -75,6 +81,8 @@ export interface Settings {
   torrentDir: string
   /** 받은 토렌트를 아직 보유·즐겨찾기하지 않은 경우 취향에 약하게 더한다 (기본 끔) */
   torrentTaste: boolean
+  /** 보고 평점 없이 휴지통으로 보낸 작품의 배우·시리즈·감독·레이블을 취향에서 조금 깎는다 (기본 켬) */
+  trashedTaste: boolean
   /** PotPlayer에서 바로 연 재생을 PotPlayer의 재생 위치 기억 목록(레지스트리, 읽기만)에서 읽기. 끄면 읽지 않고 이미 가져온 기록(potplayer.json)은 그대로 둔다 */
   potplayerRead: boolean
   /** 앱에서 단일 파일을 재생하고 창으로 돌아오면 평점을 묻는다 (기본 켬) */
@@ -248,7 +256,7 @@ export interface TasteOptions extends TasteFilters {
   period: 'all' | '1y' | '3m' | '1m' | '2w'
   /** 발매 예정 작품도 */
   upcoming: boolean
-  /** 뷰어로 본 작품도 (기본은 뺀다) */
+  /** 뷰어로 본 작품·휴지통으로 보낸 작품도 (기본은 뺀다) */
   showViewed: boolean
   /** 이것만 보기: 모두 만족하는 작품 (제목은 원제의 낱말) */
   only?: TasteCondition[]
@@ -510,6 +518,8 @@ export interface DumpInfo {
   sizeText: string | null
 }
 
+export type CheckFailure = 'blocked' | 'error'
+
 export interface CatalogStatus {
   ready: boolean
   works: number
@@ -520,6 +530,10 @@ export interface CatalogStatus {
   job: CatalogJob | null
   latest: DumpInfo | null
   lastCheck: number | null
+  /** 마지막으로 확인에 성공한 때 (예전 판이 남긴 기록이면 모름) */
+  lastOk: number | null
+  /** 마지막 확인이 실패했으면 그 까닭. blocked: 사이트가 앱의 요청을 거부함 (403), 브라우저로 받아야 한다 */
+  checkFailed: CheckFailure | null
   /** 새 데이터가 있음 (확인 결과) */
   updateAvailable: boolean
 }

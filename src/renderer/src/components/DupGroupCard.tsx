@@ -1,5 +1,5 @@
 // 중복 묶음 하나: 남길 파일·둘 자리·남는 이름·평점·자막을 고르고 "정리"를 누른다.
-// 기본값은 dups.ts의 규칙으로 미리 골라 두고(dupPlan.ts의 dupChoice), 고른 것만 바꾼다. 판이 다른 묶음은 남길 파일을 미리 고르지 않는다.
+// 기본값은 dups.ts의 규칙으로 미리 골라 두고(dupPlan.ts의 dupChoice), 고른 것만 바꾼다. 판이 다르거나 길이가 크게 다른 묶음은 남길 파일을 미리 고르지 않는다.
 // 고른 것으로 만든 정리 계획의 글(카드와 확인 창이 같은 글)은 dupPlan.ts가 만든다.
 // 품번 없는 영상 묶음은 표지 대신 장면 썸네일과 길이·해상도·크기를 나란히 보여 준다 ("비슷함"은 미리 고르지 않는다).
 import { coverSrc } from '@shared/constants'
@@ -7,7 +7,7 @@ import { fileRating, splitExt } from '@shared/rating'
 import type { WorkSummary } from '@shared/types'
 import type { VideoFile } from '@shared/videoTypes'
 import { dedupeBlockedReason, dupChoice, makePlan, type DupChoice, type DupPlan } from '../dupPlan'
-import { editionOf, type DupGroup } from '../dups'
+import { editionOf, lengthsDiffer, needsPick, type DupGroup } from '../dups'
 import { formatBytes } from '../util'
 import { formatDuration, placeOf, resLabel, useVideos } from '../videos'
 import { Icon } from './Icon'
@@ -53,7 +53,7 @@ export function DupGroupCard({
   const set = onPick
 
   return (
-    <section className={`dup-group${g.editions || g.noDefault ? ' editions' : ''}${g.nocode ? ' nocode' : ''}`}>
+    <section className={`dup-group${needsPick(g) ? ' editions' : ''}${g.nocode ? ' nocode' : ''}`}>
       {!g.nocode && (
         <button className="dup-cover" title="작품 보기" onClick={onOpen}>
           <img src={coverSrc(summary ?? { id: null, code: g.code })} alt="" loading="lazy" />
@@ -64,8 +64,13 @@ export function DupGroupCard({
           <strong>{g.nocode ? '품번 없는 영상' : g.code}</strong>
           {g.part ? <span className="tag-mini">{g.part}부</span> : null}
           {g.editions && (
-            <span className="warn-tag" title="무수정 유출판·AI판·자막 박힌 스트리밍판처럼 판이 다른 파일이 섞여 있습니다. 남길 파일을 미리 고르지 않습니다">
+            <span className="warn-tag" title="무수정(UC) 유출판·AI판·LTX·중국어 자막(-C)·자막 박힌 스트리밍판처럼 판이 다른 파일이 섞여 있습니다. 남길 파일을 미리 고르지 않습니다">
               판 다름
+            </span>
+          )}
+          {lengthsDiffer(g.files) && (
+            <span className="warn-tag" title="길이(모르면 크기)가 크게 다릅니다. 짧은 쪽이 광고·예고편이거나 잘린 파일일 수 있어 남길 파일을 미리 고르지 않습니다">
+              길이 다름
             </span>
           )}
           {g.sameSize && (
@@ -118,7 +123,7 @@ export function DupGroupCard({
             const online = isOnline(f)
             const keep = f.id === choice.keep
             const isPlace = f.id === choice.place
-            const ed = editionOf(f.name)
+            const ed = editionOf(f.name, f.code)
             return (
               <li key={f.id} className={keep ? 'keep' : choice.keep ? 'leave' : ''}>
                 <label className={`dup-pick${keep ? ' on' : ''}`} title="이 파일을 남깁니다">

@@ -6,7 +6,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import { JsonStore } from '../../src/main/jsonStore'
 import type { RenameEntry } from '@shared/videoTypes'
 import { fileMark } from '../../src/main/videos/rename'
-import { otherCodes } from '../../src/main/videos/codeName'
+import { otherCodes } from '@shared/codeName'
 import { ls, setup, touch } from './moveFixture'
 import { cleanTmp } from './tmp'
 

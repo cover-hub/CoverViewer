@@ -187,6 +187,19 @@ export interface VideoListing {
   dedupeToken?: string | null
   /** 파일 위치와 원문을 보관하고 자동 복구·차단에서 뺀 기록 */
   dedupeArchives?: DedupeArchive[]
+  /** 다른 프로그램이 쓰고 있어 풀리면 휴지통으로 보낼 파일 (화면에서 취소할 수 있다) */
+  pendingTrash?: PendingTrashInfo[]
+  /** 휴지통으로 보냈고 지금 가지고 있지 않은 작품 (품번 → 보낸 때·그때 평점) */
+  trashed?: Record<string, TrashedEntry>
+}
+
+/** 휴지통 예약 하나 */
+export interface PendingTrashInfo {
+  /** 파일 번호 */
+  id: string
+  name: string
+  path: string
+  at: number
 }
 
 /** 중복 묶음을 알아보는 글자: 파일마다 평점을 뺀 이름·크기 (평점을 바꿔도 같고, 파일이 늘거나 바뀌면 달라진다) */
@@ -350,6 +363,8 @@ export interface TrashRequest {
   ids: string[]
   /** qBittorrent 저장 폴더의 파일도 보낸다 (추가 확인한 때. 설정 끔의 생략은 main이 직접 판단) */
   torrentOk?: boolean
+  /** 재생·공유 중이라 잠긴 파일을 예약해 두고 파일이 풀리면 자동으로 휴지통으로 보낸다 (방금 본 작품 알림) */
+  queue?: boolean
 }
 
 export interface TrashResult {
@@ -357,6 +372,8 @@ export interface TrashResult {
   trashed: number
   /** 함께 보낸 자막 수 */
   subs: number
+  /** 다른 프로그램이 쓰고 있어 기다리는 파일 수. 파일이 풀리면 자동으로 휴지통으로 보낸다 */
+  queued?: number
   /** 보내지 않은 것과 그 까닭 (그 파일은 그대로 있다) */
   failed: { name: string; reason: string }[]
   /** 보내긴 했지만 알릴 것 (자막을 못 보내 남김 등) */
@@ -499,6 +516,14 @@ export interface PlayEntry {
   /** 마지막으로 재생한 때 */
   at: number
   count: number
+}
+
+/** 휴지통으로 보낸 작품 하나 (data\videos\trashed.json) */
+export interface TrashedEntry {
+  /** 보낸 때 */
+  at: number
+  /** 그때 내 평점 (0 = 없음) */
+  rating: number
 }
 
 /** 대표 장면으로 고를 수 있는 위치 (영상 길이의 비율). 화면의 단추와 main의 확인이 같은 표를 쓴다 */

@@ -2,7 +2,7 @@
 // 기록은 모두 data\videos에 둔다 (store.ts). 드라이브가 빠져 있어도 마지막 목록은 그대로 보여 주고, 다시 꽂으면 알아서 훑는다.
 // 이 파일은 IPC와 앱이 쓰는 입구다. 일은 역할별 파일이 한다:
 //   store 기록 · scanner 훑기·드라이브·새 영상 · media 영상 정보·썸네일 · roots 폴더 등록·규칙 · relink 품번 잇기·이름 바꾸기 · files 재생목록
-//   rating 내 평점 (이름의 ㅁ) · trash 휴지통으로 (작품 탭에서 고른 것, 윈도우 휴지통만)
+//   rating 내 평점 (이름의 ㅁ) · trash 휴지통으로 (작품 탭에서 고른 것, 윈도우 휴지통만) · trashed 버린 작품 기억
 //   codeNames 품번 이름으로 바꾸기 (고른 폴더·모든 영상 폴더의 이름을 정식 품번으로, 새 이름은 codeName)
 //   plays 재생 로그·재생 통계
 //   potplayer PotPlayer에서 바로 연 재생 (PotPlayer 레지스트리 목록을 읽기만 한다. 앱이 연 재생 기록과 합쳐 보낸다)
@@ -24,6 +24,7 @@ import {
   type MoveRequest,
   type MoveResult,
   type PlayEntry,
+  dupSignature,
   type DedupeEntry,
   type DedupeRequest,
   type DedupeResult,
@@ -90,12 +91,15 @@ import { setLengthOk } from './lengthReview'
 import { RatingQueue, type RatingOperation } from './ratingQueue'
 import { accept, assign, reject, undoRename } from './relink'
 import { addRoot, listDirs, removeRoot, setRule } from './roots'
+import { fileId } from './scan'
 import { VideoScanner } from './scanner'
 import { cleanOptions, VideoStore } from './store'
 import { autoSubtitleInfo, makeSubtitles, type AutoSubtitleDeps } from './subtitles'
 import { SubtitleHistory } from './subtitleHistory'
 import { findFfmpeg } from './thumbs'
-import { trashBusy, trashFiles, type TrashItem } from './trash'
+import { trashBusy, type TrashItem } from './trash'
+import { TrashQueue } from './trashQueue'
+import { trashedWorks } from './trashed'
 
 export interface VideoServiceDeps {
   /** 경로를 잃은 손상 기록 등 앱을 켤 때 알릴 것 */
@@ -136,8 +140,12 @@ export interface VideoServiceDeps {
   potplayer?: (tmpFile: string) => Promise<string | null>
   /** 설정 "PotPlayer 재생 기록 읽기" (없으면 켬). 끄면 위의 읽기를 부르지 않는다 */
   potplayerOn?: () => boolean
+  /** PotPlayer 목록이 잘린 것 같을 때 다시 읽기까지 기다리는 시간 (시험에서 줄인다) */
+  potplayerRereadMs?: number
   /** 설정의 qBittorrent 추가 확인 (없으면 켬). 화면의 생략 요청 대신 main 설정을 읽는다 */
   qbitConfirm?: () => boolean
+  /** 휴지통 예약 재시도에 쓸 함수 (앱은 shell.trashItem, 시험은 가짜) */
+  trashItem?: TrashItem
   /** 중요한 작업 결과를 로그 화면에 남긴다 */
   reportOperation?: (entry: RatingOperation) => void
 }
@@ -260,6 +268,7 @@ export class VideoService {
   private scanner: VideoScanner
   private ctx: VideoCtx
   private ratingQueue: RatingQueue
+  private trashQueue: TrashQueue
   /** 재생 로그 (plays.jsonl) */
   private plays: PlayLog
   /** PotPlayer에서 바로 연 재생 (potplayer.json). 화면·통계에는 앱이 연 재생 기록과 합쳐 보낸다 */
@@ -295,8 +304,28 @@ export class VideoService {
       assertFree: () => assertFilesFree('rating'),
       qbit: () => this.qbit(),
       qbitConfirm: () => deps.qbitConfirm?.() !== false,
+      volume: (dir) => this.moveEnv().fs.volume(dir),
       report: (entry) => {
         this.log(`[평점 ${entry.level}] ${entry.message}`)
+        try {
+          deps.reportOperation?.(entry)
+        } catch {
+          // 화면 로그를 남기지 못해도 파일 작업 결과와 예약은 바꾸지 않는다.
+        }
+      },
+    })
+    this.trashQueue = new TrashQueue(this.ctx, {
+      assertFree: () => assertFilesFree('trash'),
+      qbit: () => this.qbit(),
+      qbitConfirm: () => deps.qbitConfirm?.() !== false,
+      env: () => {
+        const env = this.moveEnv()
+        return { qbit: env.qbit(), volume: env.fs.volume, log: (line) => this.log(line) }
+      },
+      trashItem: deps.trashItem,
+      cancelRating: (id) => this.ratingQueue.cancel(id),
+      report: (entry) => {
+        this.log(`[휴지통 ${entry.level}] ${entry.message}`)
         try {
           deps.reportOperation?.(entry)
         } catch {
@@ -310,6 +339,7 @@ export class VideoService {
       new JsonStore(path.join(deps.dir, VIDEO_FILES.potplayer), EMPTY_POT, cleanPotState),
       readPot ? () => readPot(path.join(deps.dir, VIDEO_FILES.potplayerRead)) : null,
       () => deps.potplayerOn?.() ?? true,
+      deps.potplayerRereadMs,
     )
   }
 
@@ -324,6 +354,7 @@ export class VideoService {
     void this.scanner.scan().finally(() => void this.syncPotPlayer(true))
     this.scanner.startDriveTimer()
     this.ratingQueue.start()
+    this.trashQueue.start()
   }
 
   // ---------- 상태 ----------
@@ -367,6 +398,8 @@ export class VideoService {
       pendingDedupe: this.store.state.get().pendingDedupe,
       dedupeToken: dedupeToken(this.store.state.get().pendingDedupe),
       dedupeArchives: this.store.state.get().dedupeArchives ?? [],
+      pendingTrash: this.trashQueue.list(),
+      trashed: trashedWorks(files, this.store.trashed.get()),
     }
   }
 
@@ -480,6 +513,15 @@ export class VideoService {
     return changed
   }
 
+  /** 다시 재생한 파일의 휴지통 예약을 취소한다 (플레이어를 닫자마자 휴지통으로 가지 않게). 취소하지 못해도 재생은 그대로 한다 */
+  keepPlayed(ids: string[]): void {
+    try {
+      this.trashQueue.cancel(ids, '다시 재생했습니다')
+    } catch (e) {
+      this.log(`재생한 파일의 휴지통 예약을 취소하지 못했습니다: ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
+
   /** 이어서 재생으로 연 재생목록 (무엇을 실제로 봤는지 몰라 작품 재생으로 세지 않는다) */
   recordPlaylist(name: string, count: number): void {
     addPlaylist(this.plays, name, count)
@@ -514,6 +556,7 @@ export class VideoService {
 
   /** 품번을 정한다 (null: 품번 없음으로 확정). rename이면 파일 이름 속 품번 부분만 고친다. */
   assign(ids: string[], code: string | null, rename: boolean): RenameResult {
+    this.trashQueue.cancel(ids, '품번을 다시 정했습니다')
     assertFilesFree('relink')
     if (rename) assertFilesFree('rename')
     return assign(this.ctx, ids, code, rename)
@@ -521,12 +564,14 @@ export class VideoService {
 
   /** 검수 목록에서 고른 것을 후보 품번으로 잇는다 */
   accept(ids: string[], rename: boolean): RenameResult {
+    this.trashQueue.cancel(ids, '품번을 다시 정했습니다')
     assertFilesFree('relink')
     if (rename) assertFilesFree('rename')
     return accept(this.ctx, ids, rename)
   }
 
   reject(ids: string[]): void {
+    this.trashQueue.cancel(ids, '품번을 다시 정했습니다')
     assertFilesFree('relink')
     reject(this.ctx, ids)
   }
@@ -535,7 +580,18 @@ export class VideoService {
     return this.store.state.get().renames
   }
 
+  /** 이름 바꾼 기록이 가리키는 지금 파일들의 휴지통 예약을 취소한다 */
+  private keepRenamed(pick: (r: RenameEntry) => boolean): void {
+    this.trashQueue.cancel(
+      this.renames()
+        .filter((r) => !r.undone && pick(r))
+        .map((r) => fileId(r.root, r.to)),
+      '이름 되돌리기를 골랐습니다',
+    )
+  }
+
   undoRename(entryId: string): void {
+    this.keepRenamed((r) => r.id === entryId)
     assertFilesFree('rename')
     undoRename(this.ctx, entryId)
   }
@@ -554,12 +610,19 @@ export class VideoService {
 
   /** 미리 본 계획(token) 그대로일 때만 대상 폴더의 영상 이름을 정식 품번으로 바꾼다. 못 바꾼 파일은 그대로 두고 까닭을 돌려준다 */
   async codeNames(req: CodeNameRequest, progress?: (p: CodeNameProgress) => void): Promise<CodeNameResult> {
+    // 예약이 있을 때만 대상 파일을 알아본다 (계획은 runCodeNames가 다시 계산한다)
+    if (this.trashQueue.list().length)
+      this.trashQueue.cancel(
+        planCodeNames(this.ctx, req.target, this.codeNameEnv()).items.map((it) => it.file.id),
+        '품번 이름으로 바꾸기를 골랐습니다',
+      )
     assertFilesFree('codeNames')
     return runCodeNames(this.ctx, req, this.codeNameEnv(), progress)
   }
 
   /** 품번 이름으로 한 번에 바꾼 묶음을 되돌린다 (하나씩 되돌리기와 같은 길) */
   async undoCodeNames(batch: string): Promise<CodeNameUndoResult> {
+    this.keepRenamed((r) => r.batch === batch)
     assertFilesFree('codeNames')
     return undoCodeNames(this.ctx, batch, (line) => this.log(line))
   }
@@ -574,29 +637,38 @@ export class VideoService {
 
   /** 평점(0~4)을 파일 이름의 ㅁ 부분에 쓴다 */
   setRating(ids: string[], rating: number): RatingResult {
+    // 평점을 준 파일은 남기려는 것이다. 취소를 저장하지 못하면 평점도 바꾸지 않는다 (예외).
+    // 다른 파일 작업 때문에 평점이 거절돼도 그 뜻은 남아야 하므로 잠금 확인보다 먼저 취소한다 (아래 다른 작업도 같다)
+    this.trashQueue.cancel(ids, '평점을 새로 골랐습니다')
     assertFilesFree('rating')
     return this.ratingQueue.request(ids, rating)
   }
 
-  /** 종료 대기(탭 상태 저장·파일 작업 마무리)에 들어가기 전에 평점 예약 실행과 알림을 마친다. */
+  /** 종료 대기(탭 상태 저장·파일 작업 마무리)에 들어가기 전에 평점·휴지통 예약 실행과 알림을 마친다. */
   stopRatingQueue(): void {
     this.ratingQueue.stop()
+    this.trashQueue.stop()
   }
 
   // ---------- 휴지통으로 (trash) ----------
 
-  /** 작품 탭에서 고른 파일을 같은 이름 자막과 함께 윈도우 휴지통으로 (trashItem만, 영구 삭제 없음). 못 보낸 파일은 그대로 두고 까닭을 돌려준다 */
+  /** 고른 파일을 같은 이름 자막과 함께 윈도우 휴지통으로 (trashItem만, 영구 삭제 없음). req.queue가 true면 잠긴 파일을 예약해 풀리면 보낸다 */
   async trash(req: TrashRequest, trashItem: TrashItem): Promise<TrashResult> {
     assertFilesFree('trash')
-    const env = this.moveEnv()
-    const confirmed = this.deps.qbitConfirm?.() === false ? { ...req, torrentOk: true } : req
-    return trashFiles(this.ctx, confirmed, trashItem, { qbit: env.qbit(), volume: env.fs.volume, log: (line) => this.log(line) })
+    return this.trashQueue.request(req, trashItem)
+  }
+
+  /** 휴지통 예약 취소 (파일은 그대로). 취소한 수를 돌려준다. 다른 파일 작업과 겹쳐도 된다 (기록만 고친다) */
+  cancelTrash(ids: string[]): number {
+    return this.trashQueue.cancel(ids, '예약 취소를 눌렀습니다')
   }
 
   // ---------- 중복 정리 (dedupe) ----------
 
   /** 한 묶음: 남길 파일을 고른 자리에 두고 나머지는 휴지통으로 (rename은 시험용) */
   async dedupe(req: DedupeRequest, trashItem: (file: string) => Promise<void>, rename?: (from: string, to: string) => void): Promise<DedupeResult> {
+    // 이 정리가 그 묶음의 새 결정이다. 남길 파일이 앞서 한 예약 때문에 휴지통으로 가지 않게 먼저 취소한다
+    this.trashQueue.cancel([...req.files, req.keep], '중복 정리에서 다시 정했습니다')
     assertFilesFree('dedupe')
     return dedupe(this.ctx, req, trashItem, rename)
   }
@@ -638,11 +710,29 @@ export class VideoService {
   }
 
   undoDedupe(entryId: string): void {
+    // 되돌리는 파일은 남기려는 것이다. 자리 파일은 이미 휴지통에 있어 예약이 남아 있으면 하나뿐인 파일까지 휴지통으로 간다.
+    // 정리한 뒤 평점 등으로 이름이 바뀌었을 수 있어(되돌리기는 실패한다) 크기·수정 시각이 같은 예약도 취소한다
+    const reserved = this.store.state.get().trashQueue
+    this.trashQueue.cancel(
+      this.dedupes()
+        .filter((e) => e.id === entryId && !e.undone)
+        .flatMap((e) => [fileId(e.to[0], e.to[1]), ...reserved.filter((x) => x.root === e.to[0] && x.size === e.size && x.mtime === e.mtime).map((x) => x.id)]),
+      '중복 정리 되돌리기를 골랐습니다',
+    )
     assertFilesFree('dedupe')
     undoDedupe(this.ctx, entryId)
   }
 
   setNotDup(signature: string, on: boolean): void {
+    // 중복이 아니라고 한 묶음의 파일은 둘 다 남기려는 것이다
+    const files = new Set(on ? signature.split('\n') : [])
+    this.trashQueue.cancel(
+      this.store.state
+        .get()
+        .trashQueue.filter((x) => files.has(dupSignature([{ name: path.basename(x.rel), size: x.size }])))
+        .map((x) => x.id),
+      '중복 아님으로 정했습니다',
+    )
     setNotDup(this.ctx, signature, on)
   }
 
@@ -653,7 +743,8 @@ export class VideoService {
   // ---------- 자막 만들기 (subtitles) ----------
 
   /** 자막 없는 영상을 AutoSubtitle 창의 대기열로 보낸다 (고른 순서대로, 한 번에 MAX_SUBTITLE_SEND개까지) */
-  makeSubtitles(ids: string[]): Promise<SubtitleSendResult> {
+  async makeSubtitles(ids: string[]): Promise<SubtitleSendResult> {
+    this.trashQueue.cancel(ids, '자막 만들기를 골랐습니다')
     const captured = this.submissions.capture(ids)
     return makeSubtitles(this.store, ids, this.deps.autoSubtitle, path.join(this.deps.dir, VIDEO_FILES.autoSubtitleDir), (paths, result) =>
       this.submissions.record(paths, captured, result),
@@ -687,6 +778,7 @@ export class VideoService {
 
   /** 고른 파일을 등록한 영상 폴더 안의 한 폴더로 옮긴다 (같은 드라이브는 이름 바꾸기, 다른 드라이브는 복사·비교한 뒤 원본 지우기) */
   async move(req: MoveRequest): Promise<MoveResult> {
+    this.trashQueue.cancel(req.ids, '옮기기를 골랐습니다')
     assertFilesFree('move')
     const confirmed = this.deps.qbitConfirm?.() === false ? { ...req, torrentOk: true } : req
     return moveFiles(this.ctx, confirmed, this.moveEnv())
@@ -703,6 +795,12 @@ export class VideoService {
 
   /** 한 번에 옮긴 묶음을 같은 길로 되돌린다 */
   async undoMove(batch: string): Promise<MoveResult> {
+    this.trashQueue.cancel(
+      this.moves()
+        .filter((e) => e.batch === batch && !e.undone)
+        .map((e) => fileId(e.to[0], e.to[1])),
+      '옮기기 되돌리기를 골랐습니다',
+    )
     assertFilesFree('undoMove')
     return undoMove(this.ctx, batch, this.moveEnv())
   }

@@ -101,9 +101,11 @@ void app.whenReady().then(async () => {
     job: null,
     latest: null,
     lastCheck: Date.now(),
+    lastOk: Date.now(),
+    checkFailed: null,
     updateAvailable: false,
   })
-  m.app.version = async () => '0.1.0 (public)'
+  m.app.version = async () => '0.2.0 (public)'
   m.search = async (request: { text: string; page: number; perPage: number }) => ({
     mode: 'catalog',
     items: works.filter((w) => !request.text || w.code.includes(request.text.toUpperCase()) || w.titleJa!.includes(request.text)),

@@ -18,6 +18,7 @@ import { SavedSearches } from '../components/SavedSearches'
 import { SeriesMap } from '../components/SeriesMap'
 import { hasQuery, useRouter, type SearchRoute } from '../router'
 import { useApp, useTranslate, useKoTitles, useViewer } from '../store'
+import { useTabScope, useTabValue } from '../tabState'
 import { useMonthStart } from '../useMonthStart'
 import { koreanSearchHint, relaxSearch, searchRestrictions } from '../searchView'
 import { SEARCH_SHORTCUTS, shortcutAction } from '../shortcuts'
@@ -52,6 +53,7 @@ export function SearchPage({ route, active }: { route: SearchRoute; active: bool
   const monthStart = useMonthStart()
   const years = useMemo(() => releaseYears(yearOfMonthStart(monthStart)), [monthStart])
   const [editingName, setEditingName] = useState(false)
+  const [savedOpen, setSavedOpen] = useTabValue(useTabScope(), 'savedPanel', false)
   const [result, setResult] = useState<SearchResult | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
@@ -86,11 +88,24 @@ export function SearchPage({ route, active }: { route: SearchRoute; active: bool
             settings.tasteBoosted,
             settings.tasteBoostFactors,
             settings.torrentTaste,
+            settings.trashedTaste,
             torrents.folder,
             torrents.scannedAt,
           ])
         : '',
-    [route.sort, videoListing, played, library, settings.tasteMuted, settings.tasteBoosted, settings.tasteBoostFactors, settings.torrentTaste, torrents.folder, torrents.scannedAt],
+    [
+      route.sort,
+      videoListing,
+      played,
+      library,
+      settings.tasteMuted,
+      settings.tasteBoosted,
+      settings.tasteBoostFactors,
+      settings.torrentTaste,
+      settings.trashedTaste,
+      torrents.folder,
+      torrents.scannedAt,
+    ],
   )
   const [tasteKey, setTasteKey] = useState(tasteNow)
   useEffect(() => {
@@ -251,9 +266,17 @@ export function SearchPage({ route, active }: { route: SearchRoute; active: bool
           onRemoveRecent={(label) => window.api.searches.remove(label).then(loadRecent)}
           placeholder='품번(SSIS-001, 500, SSIS-001~050, SSIS)·배우(한글도 됨)·장르·제작사·제목(한국어도 됨, "따옴표")  ·  / 키로 바로 입력'
         />
+        <button
+          className={`btn small${savedOpen ? ' on' : ''}`}
+          aria-expanded={savedOpen}
+          title="지금 검색 조건을 이름 붙여 저장하거나 저장한 검색을 엽니다 (새 결과 알림도 여기서 켭니다)"
+          onClick={() => setSavedOpen((v) => !v)}
+        >
+          <Icon name="star" size={14} /> 저장한 검색
+        </button>
       </header>
 
-      <SavedSearches route={route} active={active} onOpen={push} />
+      <SavedSearches route={route} active={active} expanded={savedOpen} onOpen={push} />
       {catalog && !catalog.ready && (isHome ? <CatalogSetup /> : <CatalogSetup compact />)}
       {catalog?.ready && catalog.updateAvailable && <UpdateBanner />}
 

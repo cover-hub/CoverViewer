@@ -143,3 +143,36 @@ export function record(ctx: VideoCtx, entry: MoveEntry, undo: string | null, sub
   const arrived = base ? fileMark(path.join(base, toRel)) : undefined
   store.state.update((s) => movedState(s, entry, undo, file, MAX_LOG, arrived))
 }
+
+/**
+ * 원래 자리의 파일이 옮기던 그 원본인지 (크기·수정 시각, 기록에 있으면 파일 번호도). 이름이 같다고 원본으로 보지 않는다: 원본이 없어진 뒤
+ * 같은 이름의 다른 파일이 생겼을 수 있고, 그러면 비교가 끝난 복사본이 하나뿐인 사본이다. 읽지 못하면 예외 (없음으로도 다른 파일로도 보지 않는다).
+ */
+export function isMoveSource(abs: string, entry: Pick<MoveEntry, 'size' | 'mtime' | 'ino'>): boolean {
+  const st = fs.lstatSync(abs)
+  if (!st.isFile() || st.size !== entry.size || Math.round(st.mtimeMs) !== entry.mtime) return false
+  if (!entry.ino) return true
+  return fs.lstatSync(abs, { bigint: true }).ino.toString() === entry.ino
+}
+
+/**
+ * 옮기던 원본이 그 자리에서 없어졌는지 (지워졌거나 다른 파일로 바뀜). 그 파일이 제자리에서 고쳐진 것은 없어진 것이 아니다.
+ * 영상 폴더를 읽을 수 없으면(드라이브 빠짐) 없어졌다고 보지 않고 예외.
+ */
+export function moveSourceLost(abs: string, base: string, entry: Pick<MoveEntry, 'size' | 'mtime' | 'ino'>): boolean {
+  try {
+    return !isMoveSource(abs, entry) && (!entry.ino || fs.lstatSync(abs, { bigint: true }).ino.toString() !== entry.ino)
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
+  }
+  if (!intactDir(base)) throw new Error('원본 드라이브를 읽을 수 없습니다 (연결이 끊겼는지 확인)')
+  return true
+}
+
+const intactDir = (dir: string) => {
+  try {
+    return fs.statSync(dir).isDirectory()
+  } catch {
+    return false
+  }
+}

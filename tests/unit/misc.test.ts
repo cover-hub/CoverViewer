@@ -2,7 +2,7 @@ import path from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { parseCsv, toCsv, unescapeCell } from '@shared/csv'
 import { MAX_MOVE_FAVORITES, SIMILAR_PANEL_WIDTH } from '@shared/types'
-import { allowedDumpUrl, dumpDateFromName, parseDumpsPage } from '../../src/main/catalog/dumpSource'
+import { allowedDumpUrl, dumpDateFromName, dumpDates, dumpUrl } from '../../src/main/catalog/dumpSource'
 import { imageSize, isPlaceholder } from '../../src/main/imageSize'
 import { learnedURLs } from '../../src/main/covers'
 import { dataDirFor } from '../../src/main/dataDir'
@@ -132,17 +132,16 @@ describe('같은 계열 주소로 새 품번 짐작', () => {
 })
 
 describe('덤프 목록', () => {
-  it('가장 새 덤프를 고른다', () => {
-    const html = `<ul>
-    <li><a href="https://r18dotdev.s3.eu-west-1.wasabisys.com/dumps/r18dotdev_dump_2026-09-29.sql.gz" download>r18dotdev_dump_2026-09-29.sql.gz</a> (260.2 MiB)</li>
-    <li><a href="https://r18dotdev.s3.eu-west-1.wasabisys.com/dumps/r18dotdev_dump_2026-10-06.sql.gz" download>r18dotdev_dump_2026-10-06.sql.gz</a> (260.9 MiB)</li>
-    <li><a href="https://evil.example/r18dotdev_dump_2099-01-01.sql.gz" download>x</a> (1 MiB)</li>
-    </ul>`
-    expect(parseDumpsPage(html)).toEqual({
-      url: 'https://r18dotdev.s3.eu-west-1.wasabisys.com/dumps/r18dotdev_dump_2026-10-06.sql.gz',
-      date: '2026-10-06',
-      sizeText: '260.9 MiB',
-    })
+  it('가장 최근 화요일과 그 전 주. 화요일은 올라오는 03:00 UTC부터', () => {
+    expect(dumpDates(Date.UTC(2026, 11, 29, 3))).toEqual(['2026-12-29', '2026-12-22'])
+    expect(dumpDates(Date.UTC(2026, 11, 29, 2, 59))).toEqual(['2026-12-22', '2026-12-15'])
+    expect(dumpDates(Date.UTC(2027, 0, 4, 23))).toEqual(['2026-12-29', '2026-12-22'])
+    expect(dumpDates(Date.UTC(2027, 0, 5, 12))).toEqual(['2027-01-05', '2026-12-29'])
+  })
+
+  it('덤프 주소와 이름의 날짜', () => {
+    expect(dumpUrl('2026-10-06')).toBe('https://r18dotdev.s3.eu-west-1.wasabisys.com/dumps/r18dotdev_dump_2026-10-06.sql.gz')
+    expect(allowedDumpUrl(dumpUrl('2026-10-06'))).toBe(true)
     expect(allowedDumpUrl('http://r18.dev/dumps/latest')).toBe(false)
     expect(dumpDateFromName('r18dotdev_dump_2026-10-06.sql.gz')).toBe('2026-10-06')
   })
@@ -158,6 +157,14 @@ describe('설정', () => {
     expect(sanitizeSettings({ similarPanelWidth: 'abc' }, d).similarPanelWidth).toBe(d.similarPanelWidth)
     // 예전 설정 파일(값 없음)은 기본값
     expect(sanitizeSettings({ similarMode: 'series' }, d)).toMatchObject({ similarMode: 'series', similarPanel: false, similarPanelWidth: SIMILAR_PANEL_WIDTH.default })
+  })
+
+  it('카드 재생 버튼 글: 아는 것만 정한 순서로, 없던 설정은 화질만, 모두 끈 것은 그대로', () => {
+    const d = defaultSettings('save')
+    expect(sanitizeSettings({}, d).playLabel).toEqual(['quality'])
+    expect(sanitizeSettings({ playLabel: 'name' }, d).playLabel).toEqual(['quality'])
+    expect(sanitizeSettings({ playLabel: ['name', 'x', 3, 'action', 'name'] }, d).playLabel).toEqual(['action', 'name'])
+    expect(sanitizeSettings({ playLabel: [] }, d).playLabel).toEqual([])
   })
 
   it('옮기기의 자주 쓰는 폴더: 글자만 받고, 경로는 옮길 곳과 같은 이름 규칙(.·..·쓸 수 없는 글자·이름)을 통과한 것만 \\로 다시 잇는다. 같은 곳은 하나, 최대 개수까지', () => {

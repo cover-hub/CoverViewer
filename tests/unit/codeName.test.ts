@@ -1,9 +1,9 @@
-// 품번 이름으로 바꾸기의 새 이름 (main의 videos/codeName.ts, 순수 함수): 실제 이름 모양에서 품번만 남기고 평점 ㅁ(자리·띄어쓰기)·분할 표시·확장자를 지키며,
+// 품번 이름으로 바꾸기의 새 이름 (@shared/codeName, 순수 함수): 실제 이름 모양에서 품번만 남기고 평점 ㅁ(자리·띄어쓰기)·분할 표시·확장자를 지키며,
 // 바꾼 이름을 훑기(nameHits)가 같은 품번·같은 분할 번호로 다시 읽는지 (다시 읽지 못하는 이름은 만들지 않는다).
 import { describe, expect, it } from 'vitest'
 import { ratingOf, ratingParts, splitExt, stripRating } from '@shared/rating'
 import { nameHits } from '@shared/videoNames'
-import { codeName, codePart, midMark, nameParts, otherCodes, sameCodeAgain } from '../../src/main/videos/codeName'
+import { codeName, codePart, midMark, nameParts, otherCodes, sameCodeAgain } from '@shared/codeName'
 
 /** 훑기처럼: 이름에서 찾은 보통 품번 후보 중 code의 분할 번호 (정한 품번이면 assigned로 null) */
 function scannedPart(name: string, code: string, assigned: boolean): number | null {
@@ -151,4 +151,11 @@ describe('새 이름: 품번만 남긴다', () => {
     expect(ratingParts('ㅁㅁㅁㅁㅁSSIS-001')).toEqual({ marks: 'ㅁㅁㅁㅁㅁ', side: 'start', gap: '' })
     expect(ratingParts('SSIS-001')).toBeNull()
   })
+})
+
+it('AI·nyap2p·쏘걸 표시는 새 이름에 남기지 않는다 (소유자 결정 2026-12-26)', () => {
+  for (const name of ['SSIS-001-AI.mp4', 'SSIS-001-nyap2p.com.mp4', 'SSIS-001 - AV쏘걸-AVSogirl.mp4']) {
+    const { part, tags } = nameParts(splitExt(name)[0], 'SSIS-001', null)
+    expect([name, codeName(name, 'SSIS-001', part, tags)]).toEqual([name, 'SSIS-001.mp4'])
+  }
 })

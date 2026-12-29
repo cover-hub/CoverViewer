@@ -2,7 +2,20 @@
 // index.json: 마지막으로 훑은 목록, played.json: 재생 기록). 등록한 폴더의 지금 경로(드라이브 문자가 바뀌어도)도 여기서 찾는다.
 import fs from 'node:fs'
 import path from 'node:path'
-import type { DedupeArchive, DedupeEntry, DirRule, MoveEntry, PendingDedupe, PendingMove, PlayEntry, RenameEntry, VideoFile, VideoOptions, VideoRootInfo } from '@shared/videoTypes'
+import type {
+  DedupeArchive,
+  DedupeEntry,
+  DirRule,
+  MoveEntry,
+  PendingDedupe,
+  PendingMove,
+  PlayEntry,
+  RenameEntry,
+  TrashedEntry,
+  VideoFile,
+  VideoOptions,
+  VideoRootInfo,
+} from '@shared/videoTypes'
 import { VIDEO_FILES } from '../dataFiles'
 import { JsonStore } from '../jsonStore'
 import type { AssignedEntry } from './carry'
@@ -10,6 +23,7 @@ import { locate } from './drives'
 import { isInside } from './qbit'
 import { validRatingIdentity, type RatingIdentity } from './ratingIdentity'
 import { fileId } from './scan'
+import { cleanTrashed } from './trashed'
 
 export interface StoredRoot {
   id: string
@@ -49,11 +63,24 @@ export interface VideoState {
   moveStranded: StrandedCopy[]
   /** 다른 프로그램이 놓으면 다시 시도할 평점. 평점 자체는 성공한 파일 이름에만 있다 */
   ratingQueue: PendingRating[]
+  /** 다른 프로그램이 놓으면 다시 시도할 휴지통 보내기 */
+  trashQueue: PendingTrash[]
 }
 
 export interface PendingRating extends RatingIdentity {
   rating: number
   at: number
+  /** 예약할 때 확인한 qBittorrent 보호 설정. 바뀌면 다시 확인받는다 */
+  qbitSave: string | null
+  qbitCategories?: string[]
+  qbitTemp: string | null
+  qbitConfirm: boolean
+}
+
+export interface PendingTrash extends RatingIdentity {
+  at: number
+  /** 예약할 때 허용된 qBittorrent 토렌트 파일 휴지통 여부 */
+  torrentOk: boolean
   /** 예약할 때 확인한 qBittorrent 보호 설정. 바뀌면 다시 확인받는다 */
   qbitSave: string | null
   qbitCategories?: string[]
@@ -74,6 +101,30 @@ function cleanRatingQueue(value: unknown): PendingRating[] {
         x.rating > 4 ||
         !Number.isFinite(x.at) ||
         x.at < 0 ||
+        (x.qbitSave !== null && typeof x.qbitSave !== 'string') ||
+        (x.qbitCategories !== undefined && (!Array.isArray(x.qbitCategories) || x.qbitCategories.some((dir) => typeof dir !== 'string'))) ||
+        (x.qbitTemp !== null && typeof x.qbitTemp !== 'string') ||
+        typeof x.qbitConfirm !== 'boolean' ||
+        seen.has(x.id)
+      )
+        return false
+      seen.add(x.id)
+      return true
+    })
+    .slice(0, 500)
+}
+
+function cleanTrashQueue(value: unknown): PendingTrash[] {
+  if (!Array.isArray(value)) return []
+  const seen = new Set<string>()
+  return value
+    .filter((entry): entry is PendingTrash => {
+      if (!validRatingIdentity(entry)) return false
+      const x = entry as PendingTrash
+      if (
+        !Number.isFinite(x.at) ||
+        x.at < 0 ||
+        typeof x.torrentOk !== 'boolean' ||
         (x.qbitSave !== null && typeof x.qbitSave !== 'string') ||
         (x.qbitCategories !== undefined && (!Array.isArray(x.qbitCategories) || x.qbitCategories.some((dir) => typeof dir !== 'string'))) ||
         (x.qbitTemp !== null && typeof x.qbitTemp !== 'string') ||
@@ -159,6 +210,7 @@ function cleanState(loaded: unknown, d: VideoState): VideoState {
         )
       : [],
     ratingQueue: cleanRatingQueue(r.ratingQueue),
+    trashQueue: cleanTrashQueue(r.trashQueue),
   }
 }
 
@@ -186,6 +238,8 @@ export class VideoStore {
   readonly index: JsonStore<Record<string, VideoFile[]>>
   /** 재생 기록 (품번 → 마지막 재생·횟수) */
   readonly played: JsonStore<Record<string, PlayEntry>>
+  /** 휴지통으로 보낸 작품 (품번 → 보낸 때·그때 평점). 다시 가진 작품도 남아 있다 (trashed.ts가 가린다) */
+  readonly trashed: JsonStore<Record<string, TrashedEntry>>
   /** 등록한 폴더의 지금 경로 (연결돼 있지 않으면 null) */
   readonly current = new Map<string, string | null>()
   /** 영상 폴더마다 앱이 목록을 직접 고친 횟수 (이름 바꾸기·휴지통·정리). 그동안 읽은 훑기 결과는 옛 모습이라 버린다 */
@@ -219,11 +273,13 @@ export class VideoStore {
         moveLeftovers: [],
         moveStranded: [],
         ratingQueue: [],
+        trashQueue: [],
       },
       cleanState,
     )
     this.index = new JsonStore<Record<string, VideoFile[]>>(path.join(dir, VIDEO_FILES.index), {}, (l) => (l && typeof l === 'object' ? (l as Record<string, VideoFile[]>) : {}))
     this.played = new JsonStore<Record<string, PlayEntry>>(path.join(dir, VIDEO_FILES.played), {}, (l) => (l && typeof l === 'object' ? (l as Record<string, PlayEntry>) : {}))
+    this.trashed = new JsonStore<Record<string, TrashedEntry>>(path.join(dir, VIDEO_FILES.trashed), {}, cleanTrashed)
   }
 
   /**
@@ -231,7 +287,7 @@ export class VideoStore {
    * 그 저장소는 끝까지 파일을 쓰지 않는다 (JsonStore). 켤 때 화면 알림에 쓴다.
    */
   readFailures(): string[] {
-    return [this.state, this.index, this.played].filter((s) => s.readFailed).map((s) => path.join(path.basename(this.dir), path.basename(s.path)))
+    return [this.state, this.index, this.played, this.trashed].filter((s) => s.readFailed).map((s) => path.join(path.basename(this.dir), path.basename(s.path)))
   }
 
   rootInfo(r: StoredRoot): VideoRootInfo {
@@ -330,5 +386,6 @@ export class VideoStore {
     this.state.flush()
     this.index.flush()
     this.played.flush()
+    this.trashed.flush()
   }
 }

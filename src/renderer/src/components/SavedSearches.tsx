@@ -13,7 +13,8 @@ import { errMsg } from '../util'
 /** 탭 기록의 연 검색 이름 (글자가 아니면 없음) */
 const restoredOpened = (raw: unknown, fallback: string) => (typeof raw === 'string' ? raw.slice(0, 100) : fallback)
 
-export function SavedSearches({ route, active, onOpen }: { route: SearchRoute; active: boolean; onOpen(route: SearchRoute): void }) {
+/** expanded: 저장·열기·지우기·알림 켜기를 편다 (검색창 옆 "저장한 검색"). 접혀 있어도 새 결과·연 검색의 상태·오류는 보인다 */
+export function SavedSearches({ route, active, expanded, onOpen }: { route: SearchRoute; active: boolean; expanded: boolean; onOpen(route: SearchRoute): void }) {
   const current = useRef(route)
   useLayoutEffect(() => {
     current.current = route
@@ -95,70 +96,77 @@ export function SavedSearches({ route, active, onOpen }: { route: SearchRoute; a
       setBusy(false)
     }
   }
+  const editor = (
+    <>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          void save()
+        }}
+      >
+        <input aria-label="저장할 검색 이름" placeholder="현재 검색에 이름 붙이기" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} disabled={busy} />
+        <button className="btn small" disabled={!name.trim() || busy}>
+          검색 저장
+        </button>
+      </form>
+      <select aria-label="저장한 검색" value={selected} onChange={(e) => setSelected(e.target.value)} disabled={busy}>
+        <option value="">저장한 검색 ({items.length})</option>
+        {items.map((s) => (
+          <option key={s.name} value={s.name}>
+            {s.name}
+            {alerts.find((a) => a.name === s.name)?.fresh.length ? ` · 새 결과 ${alerts.find((a) => a.name === s.name)!.fresh.length}` : ''}
+          </option>
+        ))}
+      </select>
+      <button
+        className="btn small"
+        disabled={!selected || busy}
+        onClick={() => {
+          const entry = items.find((s) => s.name === selected)
+          if (!entry) return
+          setOpened(entry.name)
+          onOpen({ name: 'search', text: entry.text, terms: entry.terms, filters: entry.filters, sort: entry.sort, page: 1 })
+        }}
+      >
+        열기
+      </button>
+      <button className="btn small" disabled={!selected || busy} onClick={() => void remove()}>
+        지우기
+      </button>
+      <label className="check search-alert-toggle" title="고른 검색은 작품 데이터 갱신 전후로 새 결과를 확인합니다 (10개까지, 검색당 50,000편 이하)">
+        <input
+          type="checkbox"
+          aria-label="저장 검색 새 결과 알림"
+          disabled={!selected || busy}
+          checked={!!selectedAlert}
+          onChange={async (e) => {
+            const enabled = e.target.checked
+            setBusy(true)
+            try {
+              setAlerts(await window.api.savedSearches.setAlert(selected, enabled))
+              setError('')
+            } catch (err) {
+              setError(errMsg(err))
+            } finally {
+              setBusy(false)
+            }
+          }}
+        />{' '}
+        새 결과 알림
+      </label>
+      {selectedAlert?.error && (
+        <span role="alert" className="error">
+          {selectedAlert.error}
+        </span>
+      )}
+    </>
+  )
+  // 보일 것이 없으면 줄을 두지 않는다
+  if (!expanded && !alertError && !error && !status && !alerts.some((a) => a.fresh.length > 0)) return null
   return (
     <>
       <div className="saved-searches">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            void save()
-          }}
-        >
-          <input aria-label="저장할 검색 이름" placeholder="현재 검색에 이름 붙이기" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} disabled={busy} />
-          <button className="btn small" disabled={!name.trim() || busy}>
-            검색 저장
-          </button>
-        </form>
-        <select aria-label="저장한 검색" value={selected} onChange={(e) => setSelected(e.target.value)} disabled={busy}>
-          <option value="">저장한 검색 ({items.length})</option>
-          {items.map((s) => (
-            <option key={s.name} value={s.name}>
-              {s.name}
-              {alerts.find((a) => a.name === s.name)?.fresh.length ? ` · 새 결과 ${alerts.find((a) => a.name === s.name)!.fresh.length}` : ''}
-            </option>
-          ))}
-        </select>
-        <button
-          className="btn small"
-          disabled={!selected || busy}
-          onClick={() => {
-            const entry = items.find((s) => s.name === selected)
-            if (!entry) return
-            setOpened(entry.name)
-            onOpen({ name: 'search', text: entry.text, terms: entry.terms, filters: entry.filters, sort: entry.sort, page: 1 })
-          }}
-        >
-          열기
-        </button>
-        <button className="btn small" disabled={!selected || busy} onClick={() => void remove()}>
-          지우기
-        </button>
-        <label className="check search-alert-toggle" title="고른 검색은 작품 데이터 갱신 전후로 새 결과를 확인합니다 (10개까지, 검색당 50,000편 이하)">
-          <input
-            type="checkbox"
-            aria-label="저장 검색 새 결과 알림"
-            disabled={!selected || busy}
-            checked={!!selectedAlert}
-            onChange={async (e) => {
-              const enabled = e.target.checked
-              setBusy(true)
-              try {
-                setAlerts(await window.api.savedSearches.setAlert(selected, enabled))
-                setError('')
-              } catch (err) {
-                setError(errMsg(err))
-              } finally {
-                setBusy(false)
-              }
-            }}
-          />{' '}
-          새 결과 알림
-        </label>
-        {selectedAlert?.error && (
-          <span role="alert" className="error">
-            {selectedAlert.error}
-          </span>
-        )}
+        {expanded && editor}
         {alertError && (
           <span role="alert" className="error">
             알림을 읽지 못했습니다: {alertError}

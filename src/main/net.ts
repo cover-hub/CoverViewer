@@ -88,6 +88,8 @@ class HostGate {
 export const gate = new HostGate()
 
 export interface FetchOptions {
+  /** 내용 없이 있는지·크기만 물을 때 (request) */
+  method?: 'HEAD'
   timeoutMs?: number
   signal?: AbortSignal
   headers?: Record<string, string>
@@ -107,20 +109,37 @@ function rejectIfThrottled(host: string, res: Response): void {
   throw new HttpError(res.status, `${host} 서버가 요청을 줄여 달라고 했습니다 (HTTP ${res.status})`)
 }
 
-/** 요청 하나. 응답 상태가 429·503이면 그 서버를 쉬게 한다. */
-export async function request(url: string, opts: FetchOptions = {}): Promise<Response> {
+/** 통째로 받는 응답(표지·덤프 목록 쪽)의 크기 상한. 표지 원본은 커도 몇 MB다 */
+const MAX_BYTES = 40 * 1024 * 1024
+/** 조금씩 계속 오더라도 응답 하나가 서버 자리를 쥐고 있을 수 있는 시간 */
+const BODY_MAX_MS = 2 * 60_000
+
+/**
+ * 요청을 보내고, 자리와 시간 제한을 쥔 채 `use`로 응답을 쓴다. 응답 상태가 429·503이면 그 서버를 쉬게 한다.
+ * `alive`를 부르면 시간 제한을 다시 잰다 (본문이 오고 있음). 멈춘 연결이 중단을 못 알아채도 `aborted`로 기다림을 끝낸다.
+ */
+async function send<T>(url: string, opts: FetchOptions, use: (res: Response, alive: () => void, aborted: Promise<never>) => Promise<T>): Promise<T> {
   const host = new URL(url).hostname
   checkCooling(host)
   return gate.run(host, async () => {
+    // 자리를 기다리는 동안 취소됐거나 다른 요청이 서버를 쉬게 했을 수 있다
+    opts.signal?.throwIfAborted()
     checkCooling(host)
     const ctrl = new AbortController()
-    const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs ?? 20_000)
+    const ms = opts.timeoutMs ?? 20_000
+    let timer = setTimeout(() => ctrl.abort(), ms)
+    const alive = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => ctrl.abort(), ms)
+    }
     const onAbort = () => ctrl.abort()
     opts.signal?.addEventListener('abort', onAbort, { once: true })
+    const aborted = new Promise<never>((_, reject) => ctrl.signal.addEventListener('abort', () => reject(ctrl.signal.reason), { once: true }))
+    aborted.catch(() => {})
     try {
-      const res = await fetchImpl(url, { signal: ctrl.signal, headers: opts.headers, redirect: 'follow' })
+      const res = await fetchImpl(url, { method: opts.method, signal: ctrl.signal, headers: opts.headers, redirect: 'follow' })
       rejectIfThrottled(host, res)
-      return res
+      return await use(res, alive, aborted)
     } catch (e) {
       if (ctrl.signal.aborted && !opts.signal?.aborted && !(e instanceof HttpError)) throw new Error('응답 시간이 초과되었습니다')
       throw e
@@ -131,20 +150,57 @@ export async function request(url: string, opts: FetchOptions = {}): Promise<Res
   })
 }
 
-/** 내용을 통째로 받는다. 2xx가 아니면 HttpError. */
-export async function fetchBytes(url: string, opts: FetchOptions = {}): Promise<{ data: Uint8Array; finalUrl: string; type: string }> {
-  const res = await request(url, opts)
-  if (!res.ok) {
-    res.body?.cancel().catch(() => {})
-    throw new HttpError(res.status, `HTTP ${res.status}`)
-  }
-  const data = new Uint8Array(await res.arrayBuffer())
-  return { data, finalUrl: res.url || url, type: res.headers.get('content-type') ?? '' }
+/** 요청 하나. 자리와 시간 제한은 응답 머리까지만이다 (본문까지 받으려면 fetchBytes). */
+export function request(url: string, opts: FetchOptions = {}): Promise<Response> {
+  return send(url, opts, async (res) => res)
 }
 
-export async function fetchText(url: string, opts: FetchOptions = {}): Promise<string> {
-  const { data } = await fetchBytes(url, opts)
-  return new TextDecoder().decode(data)
+/** 본문을 끝까지 읽는다. 끊기거나(중단·시간 초과) 너무 크거나 오래 걸리면 연결을 닫고 예외. */
+async function readBody(res: Response, alive: () => void, aborted: Promise<never>): Promise<Uint8Array> {
+  if (!res.body) return new Uint8Array()
+  const tooBig = () => new Error(`응답이 너무 큽니다 (${Math.round(MAX_BYTES / 1024 / 1024)}MB 넘음)`)
+  const reader = res.body.getReader()
+  const chunks: Uint8Array[] = []
+  const start = Date.now()
+  let size = 0
+  try {
+    if (Number(res.headers.get('content-length')) > MAX_BYTES) throw tooBig()
+    for (;;) {
+      const { done, value } = await Promise.race([reader.read(), aborted])
+      if (done) break
+      size += value.byteLength
+      if (size > MAX_BYTES) throw tooBig()
+      if (Date.now() - start > BODY_MAX_MS) throw new Error('응답 시간이 초과되었습니다')
+      chunks.push(value)
+      alive()
+    }
+  } catch (e) {
+    reader.cancel().catch(() => {})
+    throw e
+  }
+  const data = new Uint8Array(size)
+  let at = 0
+  for (const c of chunks) {
+    data.set(c, at)
+    at += c.byteLength
+  }
+  return data
+}
+
+/**
+ * 내용을 통째로 받는다. 2xx가 아니면 HttpError.
+ * 본문을 다 받을 때까지 서버 자리와 취소·시간 제한이 이어진다 (timeoutMs 동안 새로 오는 것이 없으면 시간 초과).
+ */
+export function fetchBytes(url: string, opts: FetchOptions = {}): Promise<{ data: Uint8Array; finalUrl: string; type: string }> {
+  return send(url, opts, async (res, alive, aborted) => {
+    if (!res.ok) {
+      res.body?.cancel().catch(() => {})
+      throw new HttpError(res.status, `HTTP ${res.status}`)
+    }
+    alive()
+    const data = await readBody(res, alive, aborted)
+    return { data, finalUrl: res.url || url, type: res.headers.get('content-type') ?? '' }
+  })
 }
 
 /**

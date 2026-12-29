@@ -2,6 +2,7 @@
 import { dialog, type BrowserWindow } from 'electron'
 import type { Api } from '@shared/api'
 import { SIMILAR_MODES, type Settings } from '@shared/types'
+import type { VideoListing } from '@shared/videoTypes'
 import type { CatalogService } from '../catalog/service'
 import type { FollowService } from '../follows'
 import type { JsonStore } from '../jsonStore'
@@ -62,6 +63,7 @@ export function catalogHandlers({
   | 'runtimes'
   | 'taste'
   | 'tasteScore'
+  | 'ownedTaste'
   | 'tasteSeen'
   | 'interestShift'
   | 'catalog'
@@ -71,17 +73,19 @@ export function catalogHandlers({
     const s = torrents?.status()
     return s?.folder ? { torrents: { codes: s.entries.map((e) => e.code), useTaste: settings.get().torrentTaste } } : {}
   }
+  const trashedInput = (listing: VideoListing | undefined) => (listing?.trashed ? { trashed: { works: listing.trashed, useTaste: settings.get().trashedTaste } } : {})
   const scoreRequest = () => {
     const v = videos()
+    const listing = v?.listing()
     return tasteRequest(
-      v?.listing().files ?? [],
+      listing?.files ?? [],
       v?.playedMap() ?? {},
       library.list(),
       [],
       { mode: 'all', period: 'all', upcoming: true, showViewed: true, owned: 'all', downloaded: 'all' },
       settings.get().tasteMuted,
       null,
-      { boosted: settings.get().tasteBoosted, boostFactors: settings.get().tasteBoostFactors, ...torrentInput() },
+      { boosted: settings.get().tasteBoosted, boostFactors: settings.get().tasteBoostFactors, ...torrentInput(), ...trashedInput(listing) },
     )
   }
   return {
@@ -123,15 +127,22 @@ export function catalogHandlers({
     runtimes: (codes) => catalog.runtimes(strList(codes, 5000)),
     taste: (opts) => {
       const v = videos()
+      const listing = v?.listing()
       const req = tasteRequest(
-        v?.listing().files ?? [],
+        listing?.files ?? [],
         v?.playedMap() ?? {},
         library.list(),
         library.historyList(),
         cleanTasteOptions(opts),
         settings.get().tasteMuted,
         picks.get().seen,
-        { hidden: settings.get().tasteHidden, boosted: settings.get().tasteBoosted, boostFactors: settings.get().tasteBoostFactors, ...torrentInput() },
+        {
+          hidden: settings.get().tasteHidden,
+          boosted: settings.get().tasteBoosted,
+          boostFactors: settings.get().tasteBoostFactors,
+          ...torrentInput(),
+          ...trashedInput(listing),
+        },
       )
       return catalog.taste(req)
     },
@@ -152,6 +163,10 @@ export function catalogHandlers({
     tasteScore: (raw) => {
       const id = Number(raw)
       return Number.isSafeInteger(id) && id > 0 ? catalog.tasteScore(scoreRequest(), id) : null
+    },
+    ownedTaste: () => {
+      const v = videos()
+      return v ? catalog.ownedTaste(scoreRequest(), [...new Set(ownedCodes(v.listing()))]) : null
     },
 
     catalog: {

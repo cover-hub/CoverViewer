@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { FollowStatus, SearchRequest } from '@shared/types'
 import { copyValue, galleryOf, picUrl } from '../../src/main/catalog/importer'
 import { CatalogQueries, openCatalogDb } from '../../src/main/catalog/queries'
+import { CREATE_FTS, CREATE_INDEXES, CREATE_TABLES } from '../../src/main/catalog/schema'
 import type { FollowSeen } from '../../src/main/catalog/query/follows'
 import { FollowService } from '../../src/main/follows'
 import { TitleStore } from '../../src/main/translate/store'
@@ -273,6 +274,67 @@ describe('덤프 가져오기와 검색', () => {
     const s = q.suggest('500')
     expect(s.items[s.best]).toMatchObject({ kind: 'code', value: '500' })
     expect(s.items.find((i) => i.kind === 'text')?.value).toBe('"500"')
+  })
+})
+
+describe('전각 부호가 든 제목·이름', () => {
+  let db: DatabaseSync
+  let q: CatalogQueries
+
+  beforeAll(() => {
+    const dbFile = path.join(tmpDir('cat-wide-'), 'catalog.db')
+    const w = new DatabaseSync(dbFile)
+    w.exec(CREATE_TABLES)
+    const work = w.prepare("INSERT INTO work (id, code, prefix, num, cid, cids, services, title_ja, date) VALUES (?, ?, 'WID', ?, ?, '', '', ?, ?)")
+    ;['「もう我慢できない！」人妻、温泉旅館で…おはようございます～！', '【VR】レ○プ願望 Ｓ．Ａ さん', '無関係な作品 レプリカ', '人妻と旅館!'].forEach((title, i) =>
+      work.run(i + 1, `WID-00${i + 1}`, i + 1, `wid0000${i + 1}`, title, `2024-0${i + 1}-01`),
+    )
+    w.prepare("INSERT INTO maker (id, ja, works) VALUES (1, 'ＳＯＤ（仮）！', 3)").run()
+    w.prepare("INSERT INTO series (id, ja, works) VALUES (1, '夏だ！　海だ～', 2)").run()
+    w.prepare("INSERT INTO genre (id, ja, works) VALUES (1, 'ハイビジョン（４Ｋ）', 1)").run()
+    w.prepare("INSERT INTO actress (id, kanji, works) VALUES (1, '葵（あおい）', 1)").run()
+    for (const [, sql] of CREATE_INDEXES) w.exec(sql)
+    for (const sql of CREATE_FTS) w.exec(sql)
+    w.close()
+    db = openCatalogDb(dbFile).db
+    q = new CatalogQueries(db)
+  })
+
+  afterAll(() => {
+    db.close()
+    cleanTmp()
+  })
+
+  const find = (text: string) => q.search({ ...base, text, sort: 'date-asc' }).value.items.map((i) => i.code)
+
+  it('원제를 그대로 붙여 넣으면 그 작품이 나온다 (따옴표로 감싸도, 반각으로 쳐도)', () => {
+    const title = '「もう我慢できない！」人妻、温泉旅館で…おはようございます～！'
+    expect(find(title)).toEqual(['WID-001'])
+    expect(find(`"${title}"`)).toEqual(['WID-001'])
+    expect(find('「もう我慢できない!」人妻、温泉旅館で...おはようございます~!')).toEqual(['WID-001'])
+    expect(q.suggest(title).items.at(-1)).toMatchObject({ kind: 'text' })
+  })
+
+  it('그림 글자(○)는 낱말을 나누지 않는다. 짧은 조각은 부호 자리만 비워 찾는다', () => {
+    expect(find('レ○プ')).toEqual(['WID-002'])
+    expect(find('人妻、温泉旅館')).toEqual(['WID-001'])
+    // 둘 다 두 글자라 순서까지 맞는 것만 (人妻と旅館은 부호가 아니라 글자가 끼었지만 자리 하나라 맞는다)
+    expect(find('人妻!旅館')).toEqual(['WID-004'])
+  })
+
+  it('부호만 치면 그 부호가 든 제목만 (전체 작품이 나오지 않는다)', () => {
+    expect(find('!')).toEqual(['WID-004'])
+    expect(find('"!!!"')).toEqual([])
+  })
+
+  it('자동완성: 전각 부호·글자가 든 제작사·시리즈·장르·배우', () => {
+    const kinds = (text: string) => q.suggest(text).items.filter((i) => i.kind !== 'text')
+    expect(kinds('夏だ! 海だ~')).toMatchObject([{ kind: 'series', id: 1 }])
+    expect(kinds('夏だ！　海だ～')).toMatchObject([{ kind: 'series', id: 1 }])
+    expect(q.suggest('夏だ! 海だ~').best).toBe(0)
+    expect(kinds('ＳＯＤ（仮）')).toMatchObject([{ kind: 'maker', id: 1 }])
+    expect(kinds('ハイビジョン(4K)')).toMatchObject([{ kind: 'genre', id: 1 }])
+    expect(kinds('葵(あおい)')).toMatchObject([{ kind: 'actress', id: 1 }])
   })
 })
 

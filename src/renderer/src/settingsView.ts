@@ -3,10 +3,14 @@ import { FEATURES } from '@shared/edition'
 /** 설정의 구역 이름과 관련 낱말. 화면·API 없이 찾기 결과와 순서를 정한다. */
 const ALL_SECTIONS = [
   { id: 'data', title: '작품 데이터', keywords: '덤프 업데이트 새 데이터 확인 파일 가져오기 다시 받기' },
-  { id: 'videos', title: '내 영상 폴더', keywords: '폴더 추가 빼기 PotPlayer 재생 기록 읽기 재생 뒤 평점 qBittorrent 파일 확인 토렌트 한 번 더 묻기' },
+  { id: 'videos', title: '내 영상 폴더', keywords: '폴더 추가 빼기 PotPlayer 재생 기록 읽기 재생 뒤 평점 보고 버린 작품 휴지통 취향 qBittorrent 파일 확인 토렌트 한 번 더 묻기' },
   { id: 'torrents', title: '받은 토렌트', keywords: 'torrent 폴더 다시 읽기 해제 취향 반영 다운로드' },
   { id: 'subtitles', title: '자막 만들기', keywords: 'AutoSubtitle 자동 자막 폴더 대기열 GPU' },
-  { id: 'display', title: '화면', keywords: '표지 표시 앞표지 전체 표지 카드 크기 한 쪽에 보일 수 제목 한국어 일본어 영어 배우 감독 장르 이름 한글' },
+  {
+    id: 'display',
+    title: '화면',
+    keywords: '표지 표시 앞표지 전체 표지 카드 크기 재생 버튼 글 화질 해상도 파일 이름 한 쪽에 보일 수 제목 한국어 일본어 영어 배우 감독 장르 이름 한글',
+  },
   { id: 'search', title: '검색 기본값', keywords: '기본 필터 발매 예정 확인한 작품 표지를 열어 본 작품 숨기기 다른 판 묶기 내 영상 보유 가진 없는 늘 빼는 장르 제외' },
   { id: 'hide', title: '가리기', keywords: '숨기기 패키지 세트 단체작 총집편 출연 배우 수 이미지 비디오' },
   { id: 'codeUrls', title: '품번 주소 버튼', keywords: '주소 틀 외부 사이트 브라우저 링크 code URL' },

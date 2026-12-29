@@ -36,8 +36,14 @@ export function relocatedFile(file: VideoFile, root: string, rel: string): Video
  * scanned: 이번에 훑기에 성공한 폴더. 그 폴더의 기록 중 경로가 사라진 것만 옮긴다 (빠진 드라이브의 기록은 그대로 둔다).
  * files: 지금 목록 전체 (모든 폴더). 옮길 곳은 아직 정한 품번이 없는 파일 가운데 이름(대소문자 무시)·크기가 같은 것이다.
  * 옮길 곳이 없으면 기록을 그대로 둔다 (나중에 파일이 돌아오거나 다른 폴더를 훑으면 그때 옮긴다).
+ * unread: 폴더에는 있는데 정보를 못 읽은 파일의 열쇠. 목록에 없어도 사라진 것이 아니라서 옮기지 않는다.
  */
-export function carryAssigned(assigned: Record<string, AssignedEntry>, scanned: ReadonlySet<string>, files: readonly VideoFile[]): CarryResult {
+export function carryAssigned(
+  assigned: Record<string, AssignedEntry>,
+  scanned: ReadonlySet<string>,
+  files: readonly VideoFile[],
+  unread: ReadonlySet<string> = new Set(),
+): CarryResult {
   const byKey = new Map<string, VideoFile>()
   for (const f of files) byKey.set(fileKey(f.root, f.rel), f)
 
@@ -53,7 +59,7 @@ export function carryAssigned(assigned: Record<string, AssignedEntry>, scanned: 
       edit()[key] = { ...e, name: f.name, size: f.size, ...(part !== null ? { part } : {}) }
   }
 
-  const gone = Object.entries(next).filter(([key, e]) => scanned.has(rootOfKey(key)) && !byKey.has(key) && e.name !== undefined && e.size !== undefined)
+  const gone = Object.entries(next).filter(([key, e]) => scanned.has(rootOfKey(key)) && !byKey.has(key) && !unread.has(key) && e.name !== undefined && e.size !== undefined)
   const moved: [string, string][] = []
   if (!gone.length) return { assigned: next, moved }
 
@@ -85,8 +91,8 @@ export function carryAssigned(assigned: Record<string, AssignedEntry>, scanned: 
  * 바꾼 이름(to)이 지금 목록에 없는 기록은 "옮겨짐"으로 표시한다 (되돌리기 불가). 그 자리로 돌아오면 표시를 뗀다.
  * 이번에 훑은 폴더의 기록만 본다. 바뀐 것이 없으면 받은 배열 그대로.
  */
-export function markMovedRenames(renames: RenameEntry[], scanned: ReadonlySet<string>, files: readonly VideoFile[]): RenameEntry[] {
-  const keys = new Set(files.map((f) => fileKey(f.root, f.rel)))
+export function markMovedRenames(renames: RenameEntry[], scanned: ReadonlySet<string>, files: readonly VideoFile[], unread: ReadonlySet<string> = new Set()): RenameEntry[] {
+  const keys = new Set([...files.map((f) => fileKey(f.root, f.rel)), ...unread])
   let changed = false
   const out = renames.map((r) => {
     if (r.undone || !scanned.has(r.root)) return r

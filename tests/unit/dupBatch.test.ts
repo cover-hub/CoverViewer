@@ -118,16 +118,18 @@ describe('바로 정리할 수 있는 것 한꺼번에', () => {
 
   it(`길이가 ${BATCH_LENGTH_GAP}초 넘게 다르거나 길이를 모르는 묶음은 빼고 센다 (1080p 잘린 파일을 남기고 720p 온전한 파일을 버리지 않게)`, () => {
     expect(BATCH_LENGTH_GAP).toBe(2)
-    // 1080p 20분(잘림)과 720p 120분(온전): 기본값은 해상도 먼저라 잘린 쪽을 남기게 된다
+    // 1080p 20분(잘림)과 720p 120분(온전): 기본값은 해상도 먼저라 잘린 쪽이 되므로 미리 고르지 않고, 고른 뒤에도 한꺼번에 하지 않는다
     const cut = g('AAA-001', pair('AAA-001', { duration: 20 * 60 }, { width: 1280, height: 720, duration: 120 * 60 }))
-    expect(dupChoice(cut, {}, none).keep).toBe(cut.files[0].id)
+    expect(dupChoice(cut, {}, none).keep).toBeNull()
+    expect(dupBatch([cut], new Map([['sig:AAA-001', { keep: cut.files[1].id }]]), none, roots, online).items).toEqual([])
     const edge = g('BBB-002', pair('BBB-002', { duration: 7200 }, { duration: 7202 }))
     const over = g('CCC-003', pair('CCC-003', { duration: 7200 }, { duration: 7202.5 }))
     const noLen = g('DDD-004', pair('DDD-004', {}, { duration: null }))
     const b = dupBatch([cut, edge, over, noLen], new Map(), none, roots, online)
     expect(b.items.map((i) => i.g.code)).toEqual(['BBB-002'])
-    expect(b).toMatchObject({ lengthDiff: 2, unknownRes: 1 })
-    expect(batchBarText(b)).toContain('길이가 2초 넘게 다른 것 2개')
+    // 크게 다른 cut은 "바로 정리할 수 있는 것"이 아니라서 세지도 않는다 (판 다름과 같다)
+    expect(b).toMatchObject({ lengthDiff: 1, unknownRes: 1 })
+    expect(batchBarText(b)).toContain('길이가 2초 넘게 다른 것 1개')
   })
 
   it('요약 확인의 묶음 줄에 다른 폴더로 옮김·이름 바뀜·자막 데려옴을 적는다', () => {

@@ -27,6 +27,10 @@ const TITLES: Record<string, string> = {
 interface FakeOptions {
   noTools?: boolean
   failStart?: boolean
+  /** 켜는 데 걸리는 시간. 그사이 끄면 실제 서버처럼 조금 뒤 시작 실패로 끝난다 */
+  loadMs?: number
+  /** 가짜 서버의 동시 번역 수 (기본 2) */
+  slots?: number
   searchReply?: { text: string; cut: boolean }
   /** 결과에 한글이 없음 */
   fail?: boolean
@@ -50,9 +54,14 @@ function fakeServer(calls: { seed?: number; content?: string }[], opts: FakeOpti
   return {
     state: 'off',
     error: '',
-    slots: 2,
+    slots: opts.slots ?? 2,
     async start() {
       if (opts.failStart) throw new Error('서버 시작 실패')
+      if (opts.loadMs) {
+        this.state = 'starting'
+        await wait(opts.loadMs)
+        if (this.state !== 'starting') throw new Error('번역 서버가 시작하지 못했습니다')
+      }
       this.state = 'ready'
     },
     stop() {
@@ -318,6 +327,73 @@ describe('제목 번역 작업 (가짜 서버)', () => {
       expect(servers).toHaveLength(2)
       expect(svc.status().server).toBe('ready')
       expect(store.get('AAA-002')).toBeNull()
+    }))
+
+  it('켜는 중에 지금 끄기: 고장으로 세지 않아, 다음 화면 요청이 서버를 다시 켜 번역한다', () =>
+    withService({ loadMs: 40 }, async ({ svc, servers, store }) => {
+      await svc.request(['AAA-001'], 'visible')
+      expect(svc.status().server).toBe('starting')
+      svc.stopNow()
+      await wait(80)
+      expect(svc.status()).toMatchObject({ server: 'off', message: '' })
+      await svc.request(['AAA-003'], 'visible')
+      await wait(100)
+      expect(servers).toHaveLength(2)
+      expect(store.get('AAA-003')?.ko).toBe('여름의 추억')
+    }))
+
+  it('켜는 중에 자막 만들기로 보내기: 쉬었다가 저절로 이어서 번역한다', () =>
+    withService({ loadMs: 40 }, async ({ svc, servers, store }) => {
+      await svc.request(['AAA-001'], 'visible')
+      svc.holdForSubtitles(80)
+      await wait(60)
+      expect(svc.status()).toMatchObject({ server: 'off', held: true, message: HOLD_MESSAGE })
+      await wait(200)
+      expect(servers).toHaveLength(2)
+      expect(store.get('AAA-001')?.ko).toBe('유부녀의 비밀')
+      expect(svc.status()).toMatchObject({ held: false, message: '' })
+    }))
+
+  it('켜는 중에 번역을 껐다 바로 켜기: 새 서버로 이어서 한다', () =>
+    withService({ loadMs: 40 }, async ({ svc, settings, servers, store }) => {
+      await svc.request(['AAA-001'], 'visible')
+      const on = { ...settings }
+      settings.translateEnabled = false
+      svc.settingsChanged(on, { ...settings })
+      settings.translateEnabled = true
+      svc.settingsChanged({ ...settings, translateEnabled: false }, on)
+      await svc.request(['AAA-001'], 'visible')
+      await wait(120)
+      expect(servers).toHaveLength(2)
+      expect(store.get('AAA-001')?.ko).toBe('유부녀의 비밀')
+      expect(svc.status().message).toBe('')
+    }))
+
+  it('켜는 중에 동시 번역 수를 바꾸면: 새 서버만 남아 번역하고 멈추지 않는다', () =>
+    withService({ loadMs: 40 }, async ({ svc, settings, servers, store }) => {
+      await svc.request(['AAA-001'], 'visible')
+      const before = { ...settings }
+      settings.translateSlots = before.translateSlots + 1
+      svc.settingsChanged(before, settings)
+      await wait(120)
+      expect(servers.map((s) => s.state)).toEqual(['off', 'ready'])
+      expect(store.get('AAA-001')?.ko).toBe('유부녀의 비밀')
+      expect(svc.status()).toMatchObject({ server: 'ready', message: '' })
+    }))
+
+  it('번역하는 중에 동시 번역 수를 바꾸면: 끊긴 것을 실패로 세지 않고 새 서버에 모두 다시 맡긴다', () =>
+    withService({ hold: true, slots: 6 }, async ({ svc, settings, servers, calls }) => {
+      settings.translateOwned = true
+      svc.setOwned([0, 1, 2, 3, 4, 5].map(bigCode))
+      await wait(50)
+      expect(calls).toHaveLength(6)
+      const before = { ...settings }
+      settings.translateSlots = before.translateSlots + 1
+      svc.settingsChanged(before, settings)
+      await wait(80)
+      expect(servers.map((s) => s.state)).toEqual(['off', 'ready'])
+      expect(calls).toHaveLength(12)
+      expect(svc.status()).toMatchObject({ message: '', owned: { total: 6, left: 6 } })
     }))
 
   it('지금 켜기: 할 일이 없어도 서버를 띄우고, 쉬던 내 영상 미리 번역을 이어서 한다', () =>

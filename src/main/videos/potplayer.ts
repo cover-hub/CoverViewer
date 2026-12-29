@@ -9,6 +9,9 @@
 //    이모지·일부 한자·장음 기호(ー)가 ?로 깨진다. 레지스트리에 쓰는 명령(add·delete·import)은 쓰지 않는다. PotPlayer를 띄우지 않는다.
 //  - 기록은 앱이 연 재생(played.json·plays.jsonl)과 따로 data\videos\potplayer.json에 둔다 (이 파일을 지우면 PotPlayer에서 가져온 것만 사라진다).
 //    화면·통계에 보낼 때 합친다 (mergePlayed·mergePlayLog). 앱이 연 재생과 겹치면 한 번으로 센다.
+//  - 가끔 뒤가 잘린 목록이 온다 (백업에서 확인: 295줄 → 171줄 → 295줄. 창으로 돌아오는 때가 PotPlayer를 닫는 때라 PotPlayer가 쓰는 도중에 읽은 것으로 보인다).
+//    잘린 목록을 그대로 견주면 돌아온 파일이 모두 "새로 본 것"이 되어 재생이 부푼다 (2026-12-25에 가짜 재생 609번을 찾아 지웠다).
+//    그래서 잘린 것 같으면 잠깐 뒤 다시 읽고(readSettled), 그래도 빠진 줄은 기억해 두었다가(missing) 제자리에 같은 위치로 돌아오면 세지 않는다.
 //  - 앱이 옮긴 파일(옮기기·이름 바꾸기·중복 정리)은 PotPlayer 목록에 옛 경로로 남으므로, 그 경로에 파일이 없으면 옮긴 기록을 따라가 지금 파일과 짝짓는다 (ownedFinder).
 //    중복 정리에서 휴지통으로 보낸 사본의 경로도 남긴 파일로 잇는다 (그 사본을 본 것도 그 작품의 재생, 소유자 결정 2026-10-12).
 import { execFile } from 'node:child_process'
@@ -38,6 +41,11 @@ export const APP_PAIR_MS = 24 * 3600_000
 /** 내 영상에서 아직 못 찾은 파일을 다시 찾아 보는 기간과 개수 (막 받은 파일은 훑기가 끝나야 목록에 들어온다) */
 export const PENDING_MS = 3 * 24 * 3600_000
 export const PENDING_MAX = 300
+/** 목록이 잘린 것 같을 때 다시 읽기까지 기다리는 시간과 다시 읽는 횟수 */
+export const REREAD_MS = 1500
+export const REREADS = 3
+/** 잘린 목록에서 빠진 줄을 기억하는 개수 (목록은 300줄 안팎) */
+const MISSING_MAX = 1000
 
 /** PotPlayer 목록의 한 줄: 마지막 재생 위치(ms)와 전체 경로 */
 export interface RememberEntry {
@@ -59,9 +67,11 @@ export interface PotPlayerState {
   seen: Record<string, number>
   /** 목록에 새로 들어왔지만 내 영상에서 아직 못 찾은 것 [경로(potPath), 알아챈 때] */
   pending: [string, number][]
+  /** 잘린 목록에서 빠진 줄 [경로(potPath), 재생 위치] (list 뒤에 있던 것, 원래 순서). 제자리로 돌아온 것은 다시 연 것이 아니다 (lostRows) */
+  missing: [string, number][]
 }
 
-export const EMPTY_POT: PotPlayerState = { since: null, list: [], played: {}, log: [], seen: {}, pending: [] }
+export const EMPTY_POT: PotPlayerState = { since: null, list: [], played: {}, log: [], seen: {}, pending: [], missing: [] }
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const pairs = (v: unknown): [string, number][] => (Array.isArray(v) ? v.filter((x): x is [string, number] => Array.isArray(x) && typeof x[0] === 'string' && num(x[1])) : [])
@@ -80,7 +90,7 @@ export function cleanPotState(loaded: unknown): PotPlayerState {
           !!e && e.kind === 'play' && num(e.at) && typeof e.key === 'string' && typeof e.name === 'string' && num(e.size) && typeof e.root === 'string',
       )
     : []
-  return { since: num(r.since) ? r.since : null, list: pairs(r.list), played, log, seen, pending: pairs(r.pending) }
+  return { since: num(r.since) ? r.since : null, list: pairs(r.list), played, log, seen, pending: pairs(r.pending), missing: pairs(r.missing) }
 }
 
 // ---------- 목록 읽기 ----------
@@ -230,6 +240,7 @@ export function ownedFinder(
  * 지난번 목록과 견주어 그새 PotPlayer에서 연 것 (지금 목록 순서대로). 목록은 오래된 것부터라 새로 연 파일은 끝에 붙는다:
  * 새로 들어온 것과 지난번보다 뒤로 옮겨진 것(앞에 있던 것보다 뒤에 나옴 = 다시 엶)은 본 것, 자리는 그대로이고 재생 위치만 바뀐 것은 posOnly.
  * 목록 길이 제한으로 앞의 것이 빠지는 것은 순서를 바꾸지 않으므로 세지 않는다.
+ * prev가 잘린 목록이었으면 그때 빠진 줄(missing)을 뒤에 붙여 넘긴다.
  */
 export function touchedPaths(prev: readonly [string, number][], cur: readonly [string, number][]): { path: string; posOnly: boolean }[] {
   const rank = new Map<string, number>()
@@ -247,6 +258,25 @@ export function touchedPaths(prev: readonly [string, number][], cur: readonly [s
   }
   return out
 }
+
+/**
+ * 뒤가 잘린 목록에서 빠진 줄 (잘리지 않았으면 빈 배열). 목록은 오래된 것부터라 길이 제한으로는 맨 앞에서만 빠지고, 그만큼 뒤에 새로 붙어 길이가 줄지 않는다:
+ * 짧아졌는데 남아 있는 마지막 줄보다 뒤에 있던 것이 없으면 잘린 것이다 (하나도 안 남았으면 전부: 지우고 다시 쓰는 중이거나 목록을 비웠다).
+ */
+export function lostRows(prev: readonly [string, number][], cur: readonly [string, number][]): [string, number][] {
+  if (cur.length >= prev.length) return []
+  const now = new Set(cur.map(([p]) => p))
+  return prev.slice(prev.findLastIndex(([p]) => now.has(p)) + 1)
+}
+
+/** 아직 돌아오지 않은 빠진 줄. 돌아온 줄보다 앞에 있던 것은 길이 제한으로 정말 빠진 것이라 잊는다 */
+function stillMissing(missing: [string, number][], cur: readonly [string, number][]): [string, number][] {
+  const now = new Set(cur.map(([p]) => p))
+  return missing.slice(missing.findLastIndex(([p]) => now.has(p)) + 1)
+}
+
+/** 읽은 목록 → 저장하는 모양 [경로(potPath), 재생 위치] */
+const rows = (entries: readonly RememberEntry[]) => entries.map((e): [string, number] => [potPath(e.path), e.pos])
 
 const sameList = (a: readonly [string, number][], b: readonly [string, number][]) => a.length === b.length && a.every(([p, at], i) => b[i][0] === p && b[i][1] === at)
 
@@ -271,7 +301,7 @@ export interface SyncInput {
  */
 export function syncPotPlayer(s: PotPlayerState, entries: readonly RememberEntry[], input: SyncInput): { state: PotPlayerState; changed: boolean; added: number } {
   const { now } = input
-  const cur: [string, number][] = entries.map((e) => [potPath(e.path), e.pos])
+  const cur = rows(entries)
 
   if (s.since === null) {
     const find = input.finder()
@@ -292,12 +322,14 @@ export function syncPotPlayer(s: PotPlayerState, entries: readonly RememberEntry
   }
 
   const since = s.since
-  const touched = touchedPaths(s.list, cur)
+  const touched = touchedPaths([...s.list, ...s.missing], cur)
+  // 잘린 목록이 이어져도 앞서 빠진 것을 잊지 않는다 (이번에 빠진 것이 앞이다: list 뒤가 missing)
+  const missing = [...lostRows(s.list, cur), ...stillMissing(s.missing, cur)].slice(0, MISSING_MAX)
   const kept = s.pending.filter(([, at]) => now - at < PENDING_MS && at <= now)
   const candidates = [...kept.map(([p, at]) => ({ path: p, at, posOnly: false })), ...touched.map((t) => ({ ...t, at: now }))]
   if (!candidates.length) {
-    const changed = !sameList(s.list, cur) || kept.length !== s.pending.length
-    return { state: changed ? { ...s, list: cur, pending: kept } : s, changed, added: 0 }
+    const changed = !sameList(s.list, cur) || kept.length !== s.pending.length || missing.length !== s.missing.length
+    return { state: changed ? { ...s, list: cur, pending: kept, missing } : s, changed, added: 0 }
   }
 
   const find = input.finder()
@@ -357,6 +389,7 @@ export function syncPotPlayer(s: PotPlayerState, entries: readonly RememberEntry
     log: log.length > PLAY_LOG_MAX ? log.slice(-PLAY_LOG_KEEP) : log,
     seen,
     pending: pending.slice(-PENDING_MAX),
+    missing,
   }
   return { state, changed: true, added }
 }
@@ -436,6 +469,7 @@ export class PotPlayerHistory {
     readonly store: JsonStore<PotPlayerState>,
     private read: (() => Promise<string | null>) | null,
     private enabled: () => boolean = () => true,
+    private rereadMs = REREAD_MS,
   ) {}
 
   played(): Record<string, PlayEntry> {
@@ -444,6 +478,29 @@ export class PotPlayerHistory {
 
   log(): readonly PlayLogEntry[] {
     return this.store.get().log
+  }
+
+  /**
+   * 목록을 읽는다. 잘린 것 같으면(처음 읽을 때는 견줄 것이 없어 늘) 잠깐 뒤 다시 읽어, 온전하거나 두 번 이어 같으면 그것을 쓴다.
+   * 끝내 잘려 있으면 마지막 것을 쓴다 (빠진 줄은 syncPotPlayer가 기억한다). 키가 없으면(PotPlayer가 지우고 다시 쓰는 중일 수도) null
+   */
+  private async readSettled(read: () => Promise<string | null>): Promise<RememberEntry[] | null> {
+    const once = async () => {
+      const text = await read()
+      return text === null ? null : parseRememberFiles(text)
+    }
+    const s = this.store.get()
+    let entries = await once()
+    for (let i = 0; entries && i < REREADS; i++) {
+      const cur = rows(entries)
+      if (s.since !== null && !lostRows(s.list, cur).length) break
+      await new Promise((resolve) => setTimeout(resolve, this.rereadMs))
+      const next = await once()
+      if (!next) return null
+      entries = next
+      if (sameList(cur, rows(next))) break
+    }
+    return entries
   }
 
   /**
@@ -459,8 +516,7 @@ export class PotPlayerHistory {
     const read = this.read
     this.reading = (async () => {
       try {
-        const text = await read()
-        const entries = text === null ? null : parseRememberFiles(text)
+        const entries = await this.readSettled(read)
         if (!entries) return false
         const r = syncPotPlayer(this.store.get(), entries, { ...input(), now })
         if (r.changed) this.store.set(r.state)

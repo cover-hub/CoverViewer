@@ -230,6 +230,10 @@ export class CatalogQueries {
     return this.searcher.matchingCodes(req, exclude, japanese)
   }
 
+  releasedCodes(codes: string[], after: string): string[] {
+    return this.works.releasedCodes(codes, after)
+  }
+
   suggest(input: string): SuggestResult {
     return this.suggester.suggest(input)
   }
@@ -286,6 +290,10 @@ export class CatalogQueries {
   /** 내 취향 추천 (가진 작품의 무게로 취향을 만들고 안 가진 작품에 점수를 매긴다) */
   taste(req: TasteRequest): Paged<TasteResult> {
     return this.tastes.taste(req)
+  }
+
+  ownedTaste(req: TasteRequest, codes: string[]): Record<string, number> {
+    return this.tastes.ownedScores(req, codes)
   }
 
   tasteScore(req: TasteRequest, id: number): TasteScore | null {

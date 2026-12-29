@@ -48,6 +48,28 @@ describe('실제로 재생할 사본 안내', () => {
     expect(playbackInfo(files).title).toContain('작품 재생 횟수·재생 뒤 평점에 넣지 않습니다')
     expect(playbackInfo([two]).action).toBe('2부 재생')
     expect(playbackInfo([two], true).action).toBe('그 파일 재생')
+    expect(playbackInfo(files).short).toBe('1부부터 이어 재생 · 720p / 1080p')
+    expect(playbackInfo([two], true).short).toBe('그 파일 재생 · 1080p')
+  })
+
+  it('카드의 짧은 글은 보통 재생이면 화질만, 화질을 모르면 재생이라고만 쓴다', () => {
+    expect(playbackInfo([file('ABC-001.mp4', { width: 1920, height: 1080 })]).short).toBe('1080p')
+    expect(playbackInfo([file('ABC-001.mp4')]).short).toBe('재생')
+    expect(playbackInfo([file('part2.mp4', { part: 2 })]).short).toBe('2부 재생')
+    expect(playbackInfo([]).short).toBe('연결 안 됨')
+  })
+
+  it('카드의 짧은 글은 설정에서 고른 것만 정한 순서로 쓴다', () => {
+    const one = file('ABC-001.mp4', { width: 1920, height: 1080 })
+    const part1 = file('part1.mp4', { part: 1 })
+    const part2 = file('part2.mp4', { part: 2 })
+    expect(playbackInfo([one], false, ['name']).short).toBe('ABC-001.mp4')
+    expect(playbackInfo([one], false, ['name', 'quality', 'action']).short).toBe('재생 · 1080p · ABC-001.mp4')
+    expect(playbackInfo([one], false, []).short).toBe('재생')
+    // 모르는 화질은 빼고, 부 안내는 고르지 않아도 남긴다
+    expect(playbackInfo([part1], false, ['quality', 'name']).short).toBe('1부 재생 · part1.mp4')
+    expect(playbackInfo([part1, part2], false, ['name']).short).toBe('1부부터 이어 재생 · part1.mp4 외 1개')
+    expect(playbackInfo([], false, ['name']).short).toBe('연결 안 됨')
   })
 
   it('완본과 분할이 함께 있으면 완본 하나를 열어 같은 내용을 두 번 재생하지 않는다', () => {

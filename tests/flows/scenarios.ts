@@ -43,12 +43,15 @@ export async function scenarios({ win, run, name, calls, state, send, check }: C
     js(
       `(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)throw Error('입력 없음');Object.getOwnPropertyDescriptor(e.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype,'value').set.call(e,${JSON.stringify(value)});e.dispatchEvent(new Event('input',{bubbles:true}))})()`,
     )
-  const key = async (value: 'Escape' | 'Enter') => {
+  const KEY_CODES = { Escape: 27, Enter: 13, f: 70, c: 67 }
+  /** repeats: 누르고 있어 되풀이되는 keydown의 수 */
+  const key = async (value: keyof typeof KEY_CODES, repeats = 0) => {
     // Chromium 입력 경로를 쓰되 OS 초점은 옮기지 않는다. Enter의 기본 버튼 동작도 포함한다.
     win.webContents.debugger.attach('1.3')
     try {
-      for (const type of ['keyDown', 'keyUp'])
-        await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', { type, key: value, code: value, windowsVirtualKeyCode: value === 'Escape' ? 27 : 13 })
+      const event = { key: value, code: value.length === 1 ? `Key${value.toUpperCase()}` : value, windowsVirtualKeyCode: KEY_CODES[value] }
+      for (let i = 0; i <= repeats; i++) await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', { type: 'keyDown', autoRepeat: i > 0, ...event })
+      await win.webContents.debugger.sendCommand('Input.dispatchKeyEvent', { type: 'keyUp', ...event })
     } finally {
       win.webContents.debugger.detach()
     }
@@ -92,6 +95,8 @@ export async function scenarios({ win, run, name, calls, state, send, check }: C
     job: null,
     latest: null,
     lastCheck: null,
+    lastOk: null,
+    checkFailed: null,
     updateAvailable: false,
   }
   send(IPC.catalog.onStatus, swapped)
@@ -185,6 +190,33 @@ export async function scenarios({ win, run, name, calls, state, send, check }: C
   )
   await shot('quit-note-saved')
   await js(`document.querySelector('.viewer textarea.note').blur()`)
+
+  // 뷰어를 연 채 작품 데이터가 바뀌면 작품 번호가 밀린다: 두 작품의 번호를 맞바꾼 새 데이터
+  const patches = () => calls.slice(firstCall).filter((c) => c.method === 'library.patch')
+  const renumber = (importedAt: number) => {
+    const [a, b] = state.works
+    ;[a.id, b.id] = [b.id, a.id]
+    send(IPC.catalog.onStatus, { ...swapped, importedAt })
+  }
+  const panelText = `document.querySelector('.viewer-panel').textContent`
+  renumber(3)
+  await until(`document.querySelector('.viewer-stage img')?.src.startsWith('cimg://work/2')`)
+  await until(`${panelText}.includes('합성 시험 작품 1')`)
+  check('데이터 교체 뒤 뷰어가 품번으로 번호를 다시 찾음', count('byCodes') > 0 && (await js(`!${panelText}.includes('합성 시험 작품 2')`)))
+  const beforeKeys = patches().length
+  await key('f', 5)
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  check(
+    'F를 누르고 있어도 한 번만, 옳은 제목으로 저장',
+    patches().length === beforeKeys + 1 &&
+      patches().at(-1)?.args[0] === 'FLOW-001' &&
+      (patches().at(-1)?.args[1] as { title: string; favorite: boolean }).title === '합성 시험 작품 1' &&
+      state.library.get('FLOW-001')?.favorite === true,
+  )
+  await key('f')
+  await until(`!document.querySelector('.viewer [title="즐겨찾기 (F)"].on')`)
+  renumber(4)
+  await until(`document.querySelector('.viewer-stage img')?.src.startsWith('cimg://work/1')`)
 
   await key('Escape')
   await until(`!document.querySelector('.viewer')`)
@@ -305,6 +337,30 @@ export async function scenarios({ win, run, name, calls, state, send, check }: C
   await key('Escape')
   await until(`!document.querySelector('.app-confirm')`)
   check('전체 목록 Esc 취소 뒤 이름 변경 요청 없음', count('videos.codeNames') === 0)
+  // 휴지통 예약: 내 영상 위쪽에 보이고, 취소하면 사라진다 (휴지통 보내기를 요청하지 않는다)
+  state.listing.pendingTrash = ['FLOW-001.mp4', `${'아주 긴 이름의 영상 파일입니다 '.repeat(12)}.mp4`].map((name, i) => ({
+    id: `pending-${i}`,
+    name,
+    path: path.join(run, 'source', name),
+    at: Date.now(),
+  }))
+  send(IPC.videos.onListing, state.listing)
+  await until(`document.querySelectorAll('${active} .pending-trash li').length===2`)
+  check(
+    '휴지통 예약 목록이 취소 단추와 함께 보이고 긴 이름이 넘치지 않음',
+    await js(
+      `(()=>{const b=document.querySelector('${active} .pending-trash');return b.scrollWidth<=b.clientWidth&&b.querySelectorAll('li button').length===2&&b.textContent.includes('파일 2개')})()`,
+    ),
+  )
+  await shot('pending-trash')
+  await click(`${active} .pending-trash li button`)
+  await until(`document.querySelector('${active} .pending-trash li button')?.disabled===false`)
+  send(IPC.videos.onListing, state.listing)
+  await until(`document.querySelectorAll('${active} .pending-trash li').length===1`)
+  check('예약 하나만 취소하고 휴지통 보내기는 요청하지 않음', count('videos.cancelTrash') === 1 && count('videos.trash') === 0)
+  state.listing.pendingTrash = []
+  send(IPC.videos.onListing, state.listing)
+  await until(`!document.querySelector('${active} .pending-trash')`)
   state.listing.pendingDedupe = { keep: path.join(run, 'source', 'FLOW-001.mp4'), staged: path.join(run, 'target', 'FLOW-001.cv-abc123.tmp'), copied: false, at: 1 }
   state.listing.dedupeToken = 'a'.repeat(64)
   send(IPC.videos.onListing, state.listing)
@@ -358,6 +414,8 @@ export async function scenarios({ win, run, name, calls, state, send, check }: C
   await shot('dedupe-discarded')
   await until(`!document.querySelector('.toast')`)
   await button('.sidebar button', '검색')
+  check('저장한 검색은 접혀 있고 보일 것이 없으면 줄도 없음', await js(`!document.querySelector('${active} .saved-searches')`))
+  await button(`${active} .toolbar button`, '저장한 검색')
   await until(`!!document.querySelector('${active} input[aria-label="저장할 검색 이름"]')`)
   await input(`${active} input[aria-label="저장할 검색 이름"]`, '시험 검색 알림')
   await button(`${active} .saved-searches button`, '검색 저장')
@@ -374,6 +432,9 @@ export async function scenarios({ win, run, name, calls, state, send, check }: C
   state.alerts = [{ name: '시험 검색 알림', fresh: ['FLOW-002'], at: 2, error: null }]
   send(IPC.savedSearches.onChanged)
   await until(`document.querySelector('.sidebar .nav-count[title="저장 검색의 새 결과 1편"]')`)
+  await button(`${active} .toolbar button`, '저장한 검색')
+  await until(`!document.querySelector('${active} input[aria-label="저장할 검색 이름"]')`)
+  check('접어도 새 결과 단추는 남음', await js(`document.querySelector('${active} .saved-searches').textContent.includes('새 결과 1편')`))
   await button(`${active} .saved-searches button`, '시험 검색 알림 · 새 결과 1편')
   await until(`document.querySelectorAll('${active} .saved-search-news [data-card]').length===1`)
   check(
@@ -394,6 +455,63 @@ export async function scenarios({ win, run, name, calls, state, send, check }: C
   await until(`document.querySelector('${active} .subtitle-history')?.textContent.includes('처음 자막 발견')`)
   check('자막 전달 내역은 발견 여부를 새로 읽으며 재전송하지 않음', count('videos.makeSubtitles') === 0 && count('videos.subtitleHistory') >= 2)
   await shot('subtitle-history')
+  // 정리 후보: 평점·재생 기록 없이 오래된 작품을 점수·크기와 함께 보이고, 보기만 해서는 아무것도 보내지 않는다
+  await button(`${active} .toolbar button`, '정리 후보')
+  await until(`document.querySelector('${active} [data-card="FLOW-001"] .card-note')?.textContent.includes('취향 12')`)
+  check(
+    '정리 후보는 점수와 받은 때를 보이고 휴지통 요청은 하지 않음',
+    count('ownedTaste') >= 1 && count('videos.trash') === 0 && (await js(`document.querySelector('${active} .card-note').textContent.includes('에 받음')`)),
+  )
+  check(
+    '카드의 재생 표시는 화질만 보이고 파일 이름은 마우스를 올릴 때 보임',
+    await js(`(()=>{const b=document.querySelector('${active} [data-card="FLOW-001"] .own-badge');return b.textContent.trim()==='1080p'&&b.title.includes('FLOW-001.mp4')})()`),
+  )
+  // 설정에서 고른 글로 바뀐다 (파일 이름만)
+  await button('.sidebar button', '설정')
+  await until(`document.querySelector('${active}')?.textContent.includes('카드 재생 버튼')`)
+  const labelBox = (text: string) =>
+    `[...[...document.querySelectorAll('${active} .row')].find(r=>r.firstElementChild?.textContent==='카드 재생 버튼').querySelectorAll('label.check')].find(l=>l.textContent==='${text}').querySelector('input')`
+  await js(`${labelBox('화질')}.click()`)
+  await until(`!${labelBox('화질')}.checked`)
+  await js(`${labelBox('파일 이름')}.click()`)
+  await until(`${labelBox('파일 이름')}.checked`)
+  await js(`${labelBox('파일 이름')}.scrollIntoView({block:'center'})`)
+  await shot('play-label-settings')
+  await button('.sidebar button', '내 영상')
+  await until(`document.querySelector('${active} [data-card="FLOW-001"] .own-badge')?.textContent.trim()==='FLOW-001.mp4'`)
+  check('카드 재생 버튼을 파일 이름으로 바꾸면 카드에 바로 보임', true)
+  await shot('cleanup')
+  // 다음 창 크기의 시험이 기본값(화질만)에서 시작하게 되돌린다
+  await js(`window.api.settings.set({playLabel:['quality']}).then(()=>true)`)
+  // 재생 뒤 알림의 배우 폴더: 그 배우의 폴더가 있을 때만 보이고, 옮기기 창을 그 폴더로 열기만 한다
+  state.listing.files.push({
+    ...state.listing.files[0],
+    id: 'abcdef123456',
+    root: 'target',
+    rel: '합성 배우\\FLOW-002.mp4',
+    name: 'FLOW-002.mp4',
+    dir: '합성 배우',
+    code: 'FLOW-002',
+  })
+  send(IPC.videos.onListing, state.listing)
+  await until(`!!document.querySelector('${active} [data-card="FLOW-002"]')`)
+  await click(`${active} [data-card="FLOW-001"] .own-badge`)
+  await roundTrip()
+  await until(`[...document.querySelectorAll('.rating-after-play button')].some(b=>b.textContent.includes('배우 폴더로 옮기기'))`)
+  check('재생 뒤 알림의 단추가 알림 안에 모두 보임', await js(`(()=>{const a=document.querySelector('.rating-after-play');return a.scrollWidth<=a.clientWidth})()`))
+  await shot('after-play-move')
+  await button('.rating-after-play button', '배우 폴더로 옮기기')
+  await until(`!!document.querySelector('.move-foot button.primary:not(:disabled)')`)
+  const asked = calls.filter((c) => c.method === 'videos.movePlan').at(-1)?.args[0] as { ids: string[]; root: string; dir: string }
+  check(
+    '옮길 곳이 배우 폴더로 정해지고 옮기기는 요청하지 않음',
+    JSON.stringify(asked) === JSON.stringify({ ids: ['123456abcdef'], root: 'target', dir: '합성 배우' }) && count('videos.move') === 0,
+  )
+  await click('.move-head button[title="닫기 (Esc)"]')
+  await until(`!document.querySelector('.move-dialog') && !!document.querySelector('.rating-after-play')`)
+  await click('.rating-after-play button[aria-label="평점 알림 닫기"]')
+  state.listing.files.pop()
+  send(IPC.videos.onListing, state.listing)
   await button('.sidebar button', '설정')
   await until(`!!document.querySelector('${active} .backup-manager')`)
   await button(`${active} .backup-manager button`, '되살리기…')

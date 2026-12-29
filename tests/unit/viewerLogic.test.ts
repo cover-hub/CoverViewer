@@ -108,6 +108,26 @@ describe('뷰어 키', () => {
     expect(viewerKeyAction(key('0', { code: 'Digit0' }), cover)).toEqual({ kind: 'command', command: 'zoomReset' })
   })
 
+  it('누르고 있는 키는 넘기기·확대만 되풀이하고, 나머지는 한 번만 한다', () => {
+    const held = (k: string, p: Partial<ViewerKey> = {}, state: { cover: boolean; sample?: boolean } = cover) => viewerKeyAction(key(k, { ...p, repeat: true }), state)
+    for (const [k, c] of [
+      ['ArrowLeft', 'prev'],
+      ['ArrowRight', 'next'],
+      ['+', 'zoomIn'],
+      ['-', 'zoomOut'],
+    ])
+      expect(held(k)).toEqual({ kind: 'command', command: c })
+    expect(held('ArrowRight', {}, { cover: false, sample: true })).toEqual({ kind: 'command', command: 'nextSample' })
+    for (const k of ['c', 'f', 'p', 's', 'v', 'i', 'r', '0', '1', 'Escape', 'Backspace']) expect([k, held(k)]).toEqual([k, { kind: 'held' }])
+    expect(held('!', { shiftKey: true, code: 'Digit1' })).toEqual({ kind: 'held' })
+    expect(held('ArrowLeft', { altKey: true })).toEqual({ kind: 'held' })
+    expect(held('ArrowRight', { altKey: true })).toEqual({ kind: 'held' })
+    // 입력 칸·받지 않는 조합·모르는 키는 그대로
+    expect(held('f', { typing: true })).toEqual({ kind: 'typing', blur: false })
+    expect(held('f', { ctrlKey: true })).toEqual({ kind: 'ignore' })
+    expect(held('q')).toEqual({ kind: 'command', command: null })
+  })
+
   it('단축키', () => {
     const table: [string, string][] = [
       ['ArrowLeft', 'prev'],

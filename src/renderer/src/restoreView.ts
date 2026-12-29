@@ -22,6 +22,7 @@ export const RECORD_LABELS: Record<string, string> = {
   played: '재생 기록',
   plays: '재생 날짜 기록',
   potplayer: 'PotPlayer에서 바로 연 재생',
+  trashed: '휴지통으로 보낸 작품',
   manualTitles: '직접 고친 번역 제목',
   operations: '중요한 작업 결과',
   subtitleHistory: '자막 전달 내역',

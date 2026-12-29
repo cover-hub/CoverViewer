@@ -1,7 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import { dupSignature, type VideoFile } from '@shared/videoTypes'
 import { dhash, grayOf, groupNoCode, hashDistance, noCodeLinked, noCodeMatch, seriesNames, type NoCodeItem } from '@shared/nocodeDups'
-import { adoptDefault, editionOf, findDupGroups, findNoCodeGroups, groupDuplicates, maxRating, needsPick, pickKeep, pickPlace } from '../../src/renderer/src/dups'
+import { splitExt } from '@shared/rating'
+import { codeName, nameParts } from '@shared/codeName'
+import {
+  adoptDefault,
+  dupListView,
+  editionOf,
+  findDupGroups,
+  findNoCodeGroups,
+  groupDuplicates,
+  lengthsDiffer,
+  maxRating,
+  needsPick,
+  pickKeep,
+  pickPlace,
+} from '../../src/renderer/src/dups'
+import { dupChoice } from '../../src/renderer/src/dupPlan'
 
 let n = 0
 const file = (name: string, p: Partial<VideoFile> = {}): VideoFile => ({
@@ -35,6 +50,66 @@ describe('중복 묶음', () => {
     // 배우 이름 Ai, 낱말 속 AI는 판 표시가 아니다
     expect(editionOf('SSIS-001 Ai Hongo.mp4')).toBe('')
     expect(editionOf('MAIKO-001.mp4')).toBe('')
+  })
+
+  it('품번 이름으로 바꾼 꼬리표(-C·UC·LTX)도 판 표시로 읽는다', () => {
+    expect(editionOf('SSIS-001 UC.mp4', 'SSIS-001')).toBe('무수정')
+    expect(editionOf('SSIS-001 cd2-C UC ㅁㅁ.mp4', 'SSIS-001')).toBe('무수정·중국어 자막')
+    expect(editionOf('SSIS-181-LTX.mp4', 'SSIS-181')).toBe('LTX')
+    expect(editionOf('SSIS-001-C.mp4', 'SSIS-001')).toBe('중국어 자막')
+    expect(editionOf('SSIS-001-U.mp4', 'SSIS-001')).toBe('무수정')
+    // 화질·평점·분할은 판이 아니다. 품번을 모르면 바로 뒤의 글자를 추측하지 않는다
+    expect(editionOf('SSIS-001 cd2 4K ㅁㅁㅁ.mp4', 'SSIS-001')).toBe('')
+    expect(editionOf('SSIS-001-C.mp4')).toBe('')
+    // 품번 이름으로 바꾸기 전과 뒤의 판 표시가 같아야 한다 (AI·nyap2p·쏘걸은 바꾸기가 남기지 않는다)
+    for (const name of [
+      'site800.com@SSIS-001-uncensored.mp4',
+      'SSIS-001-UC.mp4',
+      '[LTX模型破解]SSIS-001-UC.mp4',
+      'SSIS-001-C_cd2.mkv',
+      'SSIS-001 이름-자막.mp4',
+      'site.com@ssis001fhd.mp4',
+    ]) {
+      const parts = nameParts(splitExt(name)[0], 'SSIS-001', null)
+      expect([name, editionOf(codeName(name, 'SSIS-001', parts.part, parts.tags), 'SSIS-001')]).toEqual([name, editionOf(name, 'SSIS-001')])
+    }
+  })
+
+  it('바꾼 이름의 무수정판과 일반판은 길이·해상도가 같아도 남길 파일을 미리 고르지 않는다', () => {
+    const hd = { width: 1920, height: 1080, duration: 7200 }
+    const uc = file('SSIS-001 UC.mp4', { size: 2, ...hd })
+    const plain = file('SSIS-001.mp4', { size: 1, ...hd })
+    const [g] = findDupGroups(new Map([['SSIS-001', { files: [uc, plain] }]]), new Set())
+    expect(g.editions).toBe(true)
+    expect(dupChoice(g, {}, () => false).keep).toBeNull()
+    // -C는 묶음의 품번을 알아야 읽힌다
+    const c = file('SSIS-001-C.mp4', { size: 2, ...hd })
+    expect(findDupGroups(new Map([['SSIS-001', { files: [c, plain] }]]), new Set())[0].editions).toBe(true)
+  })
+
+  it('길이가 크게 다르면 (품번 폴더 안의 광고, 잘린 파일) 남길 파일을 미리 고르지 않는다', () => {
+    // 실제 묶음의 모양: 품번 폴더에 든 2MB·11초·2160x1080 광고와 5.5GB·2시간 본편
+    const ad = file('ad.mp4', { how: 'folder', size: 2e6, width: 2160, height: 1080, duration: 11 })
+    const main = file('SSIS-001.mp4', { size: 5.5e9, width: 1920, height: 1080, duration: 7300 })
+    expect(pickKeep([ad, main], () => false)).toBe(ad)
+    const [g] = findDupGroups(new Map([['SSIS-001', { files: [ad, main] }]]), new Set())
+    expect(needsPick(g)).toBe(true)
+    expect(dupChoice(g, {}, () => false).keep).toBeNull()
+    expect(dupListView([g], 'ready', 'spare', () => true)).toEqual([])
+    // 광고의 정보만 먼저 읽혔거나 둘 다 아직 모를 때도 크기로 막는다
+    expect(lengthsDiffer([ad, { ...main, width: null, height: null, duration: null }])).toBe(true)
+    expect(
+      lengthsDiffer([
+        { ...ad, duration: null },
+        { ...main, duration: null },
+      ]),
+    ).toBe(true)
+    // 경계: 60초까지, 짧은 쪽이 긴 쪽의 90% 이상이면 미리 고른다
+    const len = (a: number, b: number) => lengthsDiffer([file('a.mp4', { duration: a }), file('b.mp4', { duration: b })])
+    expect([len(7200, 7260), len(7200, 7260.5), len(90, 100), len(89, 100)]).toEqual([false, true, false, true])
+    // 길이를 모를 때 크기 차이가 10배까지면 지금처럼 고른다 (다른 인코딩)
+    const size = (a: number, b: number) => lengthsDiffer([file('a.mp4', { size: a }), file('b.mp4', { size: b })])
+    expect([size(1, 10), size(1, 10.1)]).toEqual([false, true])
   })
 
   it('같은 분할끼리, 크기까지 같으면 분할 번호가 달라도 한 묶음', () => {

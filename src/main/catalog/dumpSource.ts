@@ -1,20 +1,23 @@
 // r18.dev 공개 덤프 (매주 화요일 갱신, CC0). https://r18.dev/dumps
-// 목록 페이지를 한 번 읽어 최신 파일을 고르고, 파일은 Wasabi S3에서 한 번에 받는다.
+// 목록 페이지는 2026-12-29부터 앱의 요청에 봇 확인을 주므로 읽지 않는다. 파일 이름이 화요일 날짜라, 저장소(Wasabi S3)에
+// 가장 최근 화요일 파일이 있는지 물어 최신을 정하고 거기서 한 번에 받는다 (소유자 결정 2026-12-29).
 import fs from 'node:fs'
 import type { DumpInfo } from '@shared/types'
-import { fetchStream, fetchText } from '../net'
+import { fetchStream, HttpError, request } from '../net'
 
-export const DUMPS_PAGE = 'https://r18.dev/dumps'
-const LATEST = 'https://r18.dev/dumps/latest'
+const STORAGE = 'https://r18dotdev.s3.eu-west-1.wasabisys.com/dumps'
+const DAY = 86_400_000
+/** 덤프가 올라오기 시작하는 시각 (화요일 03:00~04:00 UTC) */
+const UPLOAD_HOUR = 3 * 3_600_000
 
-export function parseDumpsPage(html: string): DumpInfo | null {
-  const re = /href="(https:\/\/[^"]+\/r18dotdev_dump_(\d{4}-\d{2}-\d{2})\.sql\.gz)"[^>]*>[^<]*<\/a>\s*(?:\(([^)]+)\))?/g
-  let best: DumpInfo | null = null
-  for (const m of html.matchAll(re)) {
-    if (!allowedDumpUrl(m[1])) continue
-    if (!best || (best.date ?? '') < m[2]) best = { url: m[1], date: m[2], sizeText: m[3]?.trim() ?? null }
-  }
-  return best
+export const dumpUrl = (date: string): string => `${STORAGE}/r18dotdev_dump_${date}.sql.gz`
+
+/** 지금 올라와 있을 만한 덤프 날짜: 가장 최근 화요일, 그 전 주 화요일 */
+export function dumpDates(now: number): string[] {
+  const day = Math.floor((now - UPLOAD_HOUR) / DAY)
+  // 1970-01-01(0일째)은 목요일. 5일째가 첫 화요일
+  const tuesday = day - ((((day - 5) % 7) + 7) % 7)
+  return [tuesday, tuesday - 7].map((d) => new Date(d * DAY).toISOString().slice(0, 10))
 }
 
 export function dumpDateFromName(name: string): string | null {
@@ -31,10 +34,26 @@ export function allowedDumpUrl(url: string): boolean {
   }
 }
 
-/** 목록 페이지 한 번 요청. 해석하지 못하면 "latest" 주소 (날짜 모름). */
-export async function checkLatest(): Promise<DumpInfo> {
-  const html = await fetchText(DUMPS_PAGE, { timeoutMs: 30_000 })
-  return parseDumpsPage(html) ?? { url: LATEST, date: null, sizeText: null }
+/** 저장소가 앱의 요청을 거부했다. 피해 가지 않고 브라우저로 받게 안내한다. */
+export class DumpsBlockedError extends Error {}
+
+/**
+ * 최신 덤프 찾기: 가장 최근 화요일 파일이 있는지만 묻는다 (HEAD, 내용은 받지 않음). 아직 없으면(404) 그 전 주까지 한 번 더.
+ * 거부하면(403) 바로 멈춘다.
+ */
+export async function checkLatest(now = Date.now()): Promise<DumpInfo> {
+  for (const date of dumpDates(now)) {
+    const url = dumpUrl(date)
+    const res = await request(url, { method: 'HEAD', timeoutMs: 30_000 })
+    res.body?.cancel().catch(() => {})
+    if (res.ok) {
+      const size = Number(res.headers.get('content-length'))
+      return { url, date, sizeText: size > 0 ? `${(size / 1024 / 1024).toFixed(1)} MiB` : null }
+    }
+    if (res.status === 403) throw new DumpsBlockedError('덤프 저장소가 앱의 요청을 거부했습니다 (HTTP 403)')
+    if (res.status !== 404) throw new HttpError(res.status, `HTTP ${res.status}`)
+  }
+  throw new Error('최근 2주 사이의 덤프 파일을 찾지 못했습니다. r18.dev/dumps를 브라우저로 확인해 주세요')
 }
 
 /**

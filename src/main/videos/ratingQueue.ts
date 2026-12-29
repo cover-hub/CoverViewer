@@ -2,11 +2,11 @@
 import path from 'node:path'
 import { clampRating } from '@shared/rating'
 import type { RatingResult } from '@shared/videoTypes'
-import { FailureLog } from '../failureLog'
+import { FailureLog, WAIT_LOG_EVERY } from '../failureLog'
 import type { VideoCtx } from './context'
 import { isInside, qbitSavePaths, type QbitPaths } from './qbit'
 import { setRating } from './rating'
-import { assertRatingLocation, ratingIdentity, sameRatingIdentity, type RatingIdentity } from './ratingIdentity'
+import { assertRatingLocation, ratingIdentity, rootReady, sameRatingIdentity, TRANSIENT_CODES, type RatingIdentity } from './ratingIdentity'
 import type { PendingRating } from './store'
 
 export interface RatingOperation {
@@ -19,6 +19,8 @@ interface QueueDeps {
   assertFree(): void
   qbit(): QbitPaths
   qbitConfirm(): boolean
+  /** 그 폴더가 있는 드라이브의 일련번호 */
+  volume(dir: string): number | null
   report(entry: RatingOperation): void
 }
 
@@ -29,6 +31,8 @@ export class RatingQueue {
   private closed = false
   private started = false
   private failures = new Map<string, FailureLog>()
+  /** 끝난 예약을 치우지 못한 횟수 (기다린 횟수와 따로 세어, 오래 기다린 뒤의 첫 저장 실패도 바로 알린다) */
+  private saveFailures = new Map<string, FailureLog>()
   /** 예약 삭제를 저장하지 못했으면 같은 실행에서 그 예약을 다시 수행하지 않는다. */
   private finished = new Set<string>()
 
@@ -134,12 +138,20 @@ export class RatingQueue {
       } catch {
         return
       }
+      const wait = () => {
+        const failures = this.failures.get(entry.id) ?? new FailureLog(WAIT_LOG_EVERY)
+        this.failures.set(entry.id, failures)
+        if (failures.fail(`평점 자동 재시도: ${path.basename(entry.rel)}`, new Error('다른 프로그램이 파일을 쓰고 있습니다')))
+          this.report('info', entry, `평점 자동 재시도 ${failures.count}회째: 파일이 풀리기를 기다립니다`)
+      }
+      let ready = () => true
       try {
         const root = this.ctx.store.state.get().roots.find((x) => x.id === entry.root)
         if (!root || root.path !== entry.rootPath || root.volume !== entry.rootVolume || root.addedAt !== entry.rootAddedAt)
           throw new Error('등록한 영상 폴더가 바뀌거나 빠졌습니다')
-        // 드라이브가 빠진 예약은 버리지 않고 다음 연결을 기다린다.
-        if (!this.ctx.store.current.get(root.id)) continue
+        // 드라이브가 빠진 예약은 버리지 않고 다음 연결을 기다린다 (막 뽑아 목록에는 아직 연결된 것으로 보일 때도).
+        ready = () => rootReady(this.ctx.store.current.get(root.id), root, this.deps.volume)
+        if (!ready()) continue
         const { file, abs } = this.ctx.store.find(entry.id)
         if (abs) assertRatingLocation(entry.rel, abs)
         if (!abs || !sameRatingIdentity(entry, ratingIdentity(file, root, abs))) throw new Error('예약한 뒤 파일이 바뀌었습니다')
@@ -153,16 +165,10 @@ export class RatingQueue {
           throw new Error('qBittorrent 보호 설정이 바뀌었습니다. 확인 뒤 평점을 다시 골라 주세요')
         if (isInside(abs, qbit.temp)) throw new Error('받는 중인 폴더로 바뀌었습니다')
         if (Object.entries(root.rules).some(([dir, rule]) => rule === 'skip' && (file.rel === dir || isInside(file.rel, dir)))) throw new Error('훑지 않는 폴더로 바뀌었습니다')
-        const failures = this.failures.get(entry.id) ?? new FailureLog()
-        this.failures.set(entry.id, failures)
-        const result = setRating(this.ctx, [entry.id], entry.rating, {
-          expected: entry,
-          busy: () => {
-            if (failures.fail(`평점 자동 재시도: ${path.basename(entry.rel)}`, new Error('다른 프로그램이 파일을 쓰고 있습니다')))
-              this.report('info', entry, `평점 자동 재시도 ${failures.count}회째: 파일이 풀리기를 기다립니다`)
-          },
-        })
+        const result = setRating(this.ctx, [entry.id], entry.rating, { expected: entry, busy: wait })
         if (result.queued) continue
+        // 도중에 드라이브가 빠져 실패한 것은 파일이 바뀐 것이 아니다. 다시 연결되면 이어 한다
+        if (!result.changed && result.failed.length && !ready()) continue
         this.finished.add(entry.id)
         if (result.changed)
           this.report(
@@ -174,6 +180,11 @@ export class RatingQueue {
         else this.report('info', entry, '이미 같은 평점이어서 예약을 마쳤습니다')
         this.remove(entry)
       } catch (e) {
+        if (TRANSIENT_CODES.has((e as NodeJS.ErrnoException)?.code ?? '')) {
+          wait()
+          continue
+        }
+        if (!ready()) continue
         this.finished.add(entry.id)
         this.report('warning', entry, `평점 예약을 포기했습니다: ${e instanceof Error ? e.message : String(e)}`)
         this.remove(entry)
@@ -189,15 +200,33 @@ export class RatingQueue {
       )
       this.finished.delete(entry.id)
       this.failures.delete(entry.id)
+      this.saveFailures.delete(entry.id)
     } catch (e) {
-      const failures = this.failures.get(entry.id) ?? new FailureLog()
-      this.failures.set(entry.id, failures)
+      const failures = this.saveFailures.get(entry.id) ?? new FailureLog()
+      this.saveFailures.set(entry.id, failures)
       if (failures.fail('평점 예약 정리 저장 실패', e)) this.report('error', entry, '끝난 평점 예약 정리를 저장하지 못했습니다. 다시 저장합니다')
     }
   }
 
   private report(level: RatingOperation['level'], entry: PendingRating, message: string): void {
     this.deps.report({ level, source: '평점 예약', message: `${path.join(entry.rootPath, entry.rel)} → ${entry.rating}점: ${message}` })
+  }
+
+  /** 휴지통 예약 등 다른 파일 작업이 들어오면 같은 파일의 대기 중인 평점 예약을 취소한다. */
+  cancel(id: string): void {
+    const previous = this.entries().find((x) => x.id === id)
+    if (!previous) return
+    try {
+      this.save(
+        this.entries().filter((x) => x.id !== id),
+        '이전 평점 예약 취소를 저장하지 못했습니다',
+      )
+      this.failures.delete(id)
+      this.finished.delete(id)
+      this.report('info', previous, '휴지통 예약으로 이전 평점 예약을 취소했습니다')
+    } catch {
+      // 취소를 저장하지 못해도 휴지통 예약과 파일 안전 검사(sameRatingIdentity)는 유지된다.
+    }
   }
 
   stop(): void {

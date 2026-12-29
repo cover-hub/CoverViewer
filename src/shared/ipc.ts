@@ -50,6 +50,7 @@ export const IPC: ChannelTable<Api> = {
   runtimes: call('runtimes', 1),
   taste: call('taste', 1),
   tasteScore: call('taste:score', 1),
+  ownedTaste: call('taste:owned', 0),
   tasteSeen: call('tasteSeen', 0),
   interestShift: call('interestShift', 0),
 
@@ -205,6 +206,7 @@ export const IPC: ChannelTable<Api> = {
     discardCodeNamePending: call('videos:discardCodeNamePending', 1),
     setRating: call('videos:setRating', 2),
     trash: call('videos:trash', 1),
+    cancelTrash: call('videos:cancelTrash', 1),
     dedupe: call('videos:dedupe', 1),
     dedupes: call('videos:dedupes', 0),
     discardDedupeJournal: call('videos:discardDedupeJournal', 1),

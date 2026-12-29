@@ -136,6 +136,95 @@ describe('fetchStream: 서버 자리', () => {
   })
 })
 
+describe('fetchBytes: 본문까지 시간 제한·자리', () => {
+  const URL = 'https://img.test/a.jpg'
+
+  it('본문이 멈추면 시간 초과로 끝내고 연결을 닫아 자리를 돌려준다', async () => {
+    const body = liveBody()
+    respond = () => new Response(body.stream, { status: 200 })
+    const result = net.fetchBytes(URL, { timeoutMs: 40 }).catch((e: unknown) => e)
+    await tick()
+    body.push('he')
+    expect(net.gate.inFlight('img.test')).toBe(1)
+    expect(((await result) as Error).message).toBe('응답 시간이 초과되었습니다')
+    expect(body.state.cancelled).toBe(true)
+    expect(net.gate.inFlight('img.test')).toBe(0)
+  })
+
+  it('느려도 계속 오면 끝까지 받는다', async () => {
+    const body = liveBody()
+    respond = () => new Response(body.stream, { status: 200, headers: { 'content-type': 'image/jpeg' } })
+    const result = net.fetchBytes(URL, { timeoutMs: 200 })
+    for (const s of ['a', 'b', 'c', 'd', 'e']) {
+      await new Promise((r) => setTimeout(r, 60))
+      body.push(s)
+    }
+    body.close()
+    const got = await result
+    expect(new TextDecoder().decode(got.data)).toBe('abcde')
+    expect(got.type).toBe('image/jpeg')
+    expect(got.finalUrl).toBe(URL)
+  })
+
+  it('본문을 받는 동안에도 한 서버에 4개까지만 보낸다', async () => {
+    const bodies = Array.from({ length: 6 }, () => liveBody())
+    let n = 0
+    respond = () => new Response(bodies[n++].stream, { status: 200 })
+    const all = bodies.map((_, i) => net.fetchBytes(`https://img.test/${i}.jpg`))
+    await tick()
+    expect(calls).toHaveLength(4)
+    bodies[0].close()
+    await all[0]
+    await tick()
+    expect(calls).toHaveLength(5)
+    for (const b of bodies.slice(1)) b.close()
+    await Promise.all(all)
+    expect(net.gate.inFlight('img.test')).toBe(0)
+  })
+
+  it('본문을 받다 취소하면 취소 오류로 끝내고 리스너·자리를 치운다', async () => {
+    const body = liveBody()
+    respond = () => new Response(body.stream, { status: 200 })
+    const ac = new AbortController()
+    const live = trackAbortListeners(ac.signal)
+    const result = net.fetchBytes(URL, { signal: ac.signal }).catch((e: unknown) => e)
+    await tick()
+    ac.abort()
+    expect(await result).toMatchObject({ name: 'AbortError' })
+    expect(body.state.cancelled).toBe(true)
+    expect(live.size).toBe(0)
+    expect(net.gate.inFlight('img.test')).toBe(0)
+  })
+
+  it('너무 큰 응답은 받지 않는다 (크기를 알려 주지 않아도)', async () => {
+    const big = liveBody()
+    respond = () => new Response(big.stream, { status: 200, headers: { 'content-length': String(41 * 1024 * 1024) } })
+    await expect(net.fetchBytes(URL)).rejects.toThrow('응답이 너무 큽니다')
+    expect(big.state.cancelled).toBe(true)
+
+    const chunk = new Uint8Array(8 * 1024 * 1024)
+    let cancelled = false
+    respond = () => new Response(new ReadableStream<Uint8Array>({ pull: (c) => c.enqueue(chunk), cancel: () => void (cancelled = true) }), { status: 200 })
+    await expect(net.fetchBytes(URL)).rejects.toThrow('응답이 너무 큽니다')
+    expect(cancelled).toBe(true)
+    expect(net.gate.inFlight('img.test')).toBe(0)
+  })
+
+  it('자리를 기다리다 취소되면 요청을 보내지 않는다', async () => {
+    const body = liveBody()
+    respond = () => new Response(body.stream, { status: 200 })
+    const first = net.fetchBytes('https://r18.dev/a')
+    const ac = new AbortController()
+    const second = net.fetchBytes('https://r18.dev/b', { signal: ac.signal }).catch((e: unknown) => e)
+    await tick()
+    ac.abort()
+    body.close()
+    await first
+    expect(await second).toMatchObject({ name: 'AbortError' })
+    expect(calls).toHaveLength(1)
+  })
+})
+
 describe('fetchStream: 429·503', () => {
   it.each([
     ['429', 429, '120', 120_000],

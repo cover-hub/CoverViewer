@@ -64,12 +64,17 @@ export function useViewerInput({
       // 잠금 화면이 떠 있으면 뷰어 단축키를 받지 않는다 (잠금 화면이 키를 막는다). 옮기기 창도 같다 (그 창이 키를 받는다)
       if (locked || moveDialogOpen()) return
       const a = viewerKeyAction(
-        { key: e.key, code: e.code, altKey: e.altKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, typing: isTyping(e) },
+        { key: e.key, code: e.code, altKey: e.altKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, typing: isTyping(e), repeat: e.repeat },
         { cover: stage.kind === 'cover', sample: stage.kind === 'sample' },
       )
       if (a.kind === 'ignore') return
       if (a.kind === 'typing') {
         if (a.blur) (e.target as HTMLElement).blur()
+        e.stopPropagation()
+        return
+      }
+      if (a.kind === 'held') {
+        e.preventDefault()
         e.stopPropagation()
         return
       }

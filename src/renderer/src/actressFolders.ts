@@ -7,6 +7,7 @@ import { mainName } from '@shared/nameKo'
 import type { Named, WorkSummary } from '@shared/types'
 import { dirOf, folderKey } from '@shared/videoPaths'
 import type { VideoFile } from '@shared/videoTypes'
+import type { Dest } from './moveHelpers'
 
 export interface ActressFolder {
   /** folderKey(영상 폴더, 안의 경로) */
@@ -50,6 +51,36 @@ const inside = (f: VideoFile, root: string, rel: string) => {
 export function outsideFiles(af: ActressFolder): VideoFile[] {
   return af.outside.flatMap((o) => [...o.files].sort((a, b) => (a.part ?? 0) - (b.part ?? 0) || a.name.localeCompare(b.name)))
 }
+
+/** 이 파일들에 나오는 배우의 배우 폴더 (옮기기 창의 제안). 이미 모두 그 폴더에 있거나 드라이브가 빠졌으면 뺀다 */
+export function actressDests(
+  files: readonly VideoFile[],
+  folders: readonly ActressFolder[],
+  summaries: ReadonlyMap<string, WorkSummary>,
+  isRootOnline: (root: string) => boolean,
+): { dest: Dest; name: string }[] {
+  const cast = castOf(files, summaries)
+  return folders
+    .filter((af) => cast.has(af.actress.id) && isRootOnline(af.root) && !files.every((f) => f.root === af.root && dirOf(f) === af.rel))
+    .map((af) => ({ dest: { root: af.root, dir: af.rel }, name: af.name }))
+}
+
+/** 방금 본 파일 하나를 옮길 배우 폴더 (재생 뒤 알림). 나온 배우 누구의 폴더에든(하위 폴더 포함) 이미 있거나 옮길 수 없으면 null */
+export function actressDestFor(
+  file: VideoFile,
+  folders: readonly ActressFolder[],
+  summaries: ReadonlyMap<string, WorkSummary>,
+  isRootOnline: (root: string) => boolean,
+): { dest: Dest; name: string } | null {
+  if (file.dvd || !isRootOnline(file.root)) return null
+  const cast = castOf([file], summaries)
+  if (folders.some((af) => cast.has(af.actress.id) && inside(file, af.root, af.rel))) return null
+  return actressDests([file], folders, summaries, isRootOnline)[0] ?? null
+}
+
+/** 파일들의 작품에 나오는 배우 번호 */
+const castOf = (files: readonly VideoFile[], summaries: ReadonlyMap<string, WorkSummary>) =>
+  new Set(files.flatMap((f) => (f.kind !== 'none' && f.code ? (summaries.get(f.code)?.actresses ?? []).map((a) => a.id) : [])))
 
 export function findActressFolders(files: VideoFile[], summaries: Map<string, WorkSummary>, names: Map<string, string>): ActressFolder[] {
   // 가진 작품에 나오는 배우와 그 배우의 품번

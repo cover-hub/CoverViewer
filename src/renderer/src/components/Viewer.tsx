@@ -88,14 +88,14 @@ function readSkimPref(): boolean {
 /** back: 비슷한 작품을 눌러 넘어오기 전의 뷰어 (뒤로 가기로 돌아간다) */
 function ViewerInner({ items, index, back, paging }: { items: WorkSummary[]; index: number; back: ViewerState | null; paging: ViewerPaging | null }) {
   const { settings, updateSettings, library, patchLibrary, toast, catalog, locked, names } = useApp()
-  const { setViewerIndex, openViewer, mergeViewerPage, viewerBack, viewerForward, closeViewer } = useViewerActions()
+  const { setViewerIndex, openViewer, mergeViewerPage, viewerBack, viewerForward, closeViewer, relocateViewer } = useViewerActions()
   const koTitles = useKoTitles()
   const translate = useTranslate()
   const { searchFor } = useRouter()
   const { owned, isOnline, playWork, rate, ratingBusy } = useVideos()
   const item = items[index]
   const playback = playbackInfo(workPlayback(owned.get(item.code), isOnline))
-  const { detail, detailError, detailLoading, retryDetail } = useViewerDetail(item.id, item.code)
+  const { detail, detailError, detailLoading, retryDetail } = useViewerDetail(item.id, item.code, relocateViewer)
   const [stage, setStage] = useState<Stage>({ kind: 'cover' })
   const [retry, setRetry] = useState(0)
   /** 불러온 결과를 주소와 함께 기억한다 (주소가 바뀌면 저절로 "불러오는 중"). */

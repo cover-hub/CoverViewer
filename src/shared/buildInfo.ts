@@ -1,4 +1,4 @@
-// 빌드 정보: 이 앱이 어느 판인지 (커밋·빌드 시각). package.json의 버전은 늘 0.1.0이라 판을 가리지 못한다.
+// 빌드 정보: 이 앱이 어느 판인지 (커밋·빌드 시각). package.json의 버전은 공개 배포 때만 올리므로 판을 가리지 못한다.
 // 빌드할 때 electron.vite.config.ts가 main에 define(__BUILD_INFO__)으로 넣고, scripts/dist.mjs가 dist-next\ready.json에도 같은 값을 쓴다.
 // 이 파일은 값을 읽고 보일 글로 만드는 순수 함수뿐이다 (git을 읽는 쪽은 scripts/buildInfo.mjs, 앱에서 읽는 쪽은 main/buildInfo.ts).
 

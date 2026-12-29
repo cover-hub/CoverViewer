@@ -1,5 +1,5 @@
 // 내 영상 기록 파일 이름: 실제 파일 이름은 그대로인지, data\videos 안의 이름이 dataFiles.ts의 표에만 있는지,
-// 손으로 쌓는 기록(videos.json·played.json·plays.jsonl·potplayer.json)은 모두 하루 백업(BACKUP_FILES)에 들고 다시 만들 수 있는 것은 빠져 있는지.
+// 손으로 쌓는 기록(videos.json·played.json·plays.jsonl·potplayer.json·trashed.json)은 모두 하루 백업(BACKUP_FILES)에 들고 다시 만들 수 있는 것은 빠져 있는지.
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
@@ -37,6 +37,7 @@ describe('내 영상 기록 파일의 실제 이름 (바뀌면 소유자의 기�
         'videos/potplayer.json',
         DATA.subtitleHistory,
         'videos/thumbs.json',
+        'videos/trashed.json',
         'videos/videos.json',
       ])
       expect(fs.statSync(path.join(data, 'videos', 'thumbs')).isDirectory()).toBe(true)
@@ -64,7 +65,7 @@ describe('손으로 쌓는 내 영상 기록은 모두 BACKUP_FILES에 있다', 
     try {
       svc.recordPlaylist('이름', 1)
       // 자막 전달 시각도 다시 만들 수 없어 기존 재생·설정 기록과 함께 백업한다.
-      expect(opened.filter((f) => BACKUP_FILES.includes(f))).toEqual([DATA.played, DATA.potplayer, DATA.subtitleHistory, DATA.videos].sort())
+      expect(opened.filter((f) => BACKUP_FILES.includes(f))).toEqual([DATA.played, DATA.potplayer, DATA.subtitleHistory, DATA.trashed, DATA.videos].sort())
       // 재생 로그: 서비스가 실제로 쓴 파일이 백업 목록에 있다
       const logs = fs.readdirSync(path.join(data, 'videos')).filter((n) => n.endsWith('.jsonl'))
       expect(logs.map((n) => `${DATA.videosDir}/${n}`)).toEqual([DATA.plays])

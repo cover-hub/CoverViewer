@@ -5,7 +5,7 @@
 // 확인 창의 글·main에 보낼 요청·자주 쓰는 폴더 같은 순수 도우미는 moveHelpers.ts, 폴더 나무·결과·옮긴 기록 조각은 move/에 있다.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MAX_MOVE_FAVORITES } from '@shared/types'
-import { dirOf, folderKey } from '@shared/videoPaths'
+import { folderKey } from '@shared/videoPaths'
 import { MAX_MOVE, type MoveEntry, type MoveJournalInfo, type MovePlan, type MoveProgress, type MoveResult, type VideoFile } from '@shared/videoTypes'
 import {
   badName,
@@ -26,6 +26,7 @@ import {
   usableItems,
   type Dest,
 } from '../moveHelpers'
+import { actressDests } from '../actressFolders'
 import { useFileConfirm } from '../confirm'
 import { shouldTakeNotices } from '../noticeGate'
 import { useRouter } from '../router'
@@ -40,7 +41,7 @@ import { ResultView } from './move/ResultView'
 
 const api = window.api.videos
 
-type Open = { mode: 'move'; files: VideoFile[]; title: string; dest: Dest | null } | { mode: 'log' }
+type Open = { mode: 'move'; files: VideoFile[]; title: string; dest: Dest | null; onMoved?: (entry: MoveEntry) => void } | { mode: 'log' }
 
 let listener: ((o: Open) => void) | null = null
 let shown = false
@@ -48,9 +49,10 @@ let shown = false
 /**
  * 옮기기 창을 연다 (files: 옮길 후보, title: 창 머리에 보일 이름).
  * dest: 처음 옮길 곳 (배우 폴더 머리말의 "배우 폴더로 옮기기"). 없으면 그 작품의 배우 폴더 제안 첫 번째를 고른다. 옮기기 전에 계획을 보고 한 번 더 묻는 것은 같다
+ * onMoved: 이 창에서 옮기거나 되돌린 파일마다 그 옮긴 기록을 알린다 (재생 뒤 알림이 옮긴 파일을 따라가게)
  */
-export function openMove(files: VideoFile[], title: string, dest?: Dest): void {
-  listener?.({ mode: 'move', files, title, dest: dest ?? null })
+export function openMove(files: VideoFile[], title: string, dest?: Dest, onMoved?: (entry: MoveEntry) => void): void {
+  listener?.({ mode: 'move', files, title, dest: dest ?? null, onMoved })
 }
 
 /** 옮긴 기록 창을 연다 (되돌리기) */
@@ -238,12 +240,7 @@ function MoveBody({ open, onClose }: { open: Open; onClose(): void }) {
   // 배우 폴더 제안: 고른 작품의 배우 폴더 (이미 모두 그 폴더에 있으면 빼고)
   const codes = useMemo(() => [...new Set(files.filter((f) => f.kind !== 'none' && f.code).map((f) => f.code!))], [files])
   const { folders: actressFolders, summaries } = useActressFolders(phase === 'pick' && codes.length > 0)
-  const suggestions = useMemo(() => {
-    const cast = new Set(codes.flatMap((c) => (summaries.get(c)?.actresses ?? []).map((a) => a.id)))
-    return actressFolders
-      .filter((af) => cast.has(af.actress.id) && roots.get(af.root)?.online && !files.every((f) => f.root === af.root && dirOf(f) === af.rel))
-      .map((af) => ({ dest: { root: af.root, dir: af.rel }, name: af.name }))
-  }, [actressFolders, summaries, codes, roots, files])
+  const suggestions = useMemo(() => actressDests(files, actressFolders, summaries, (root) => !!roots.get(root)?.online), [actressFolders, summaries, roots, files])
   useEffect(() => {
     if (!touched.current && suggestions[0]) setDest(suggestions[0].dest)
   }, [suggestions])
@@ -294,6 +291,13 @@ function MoveBody({ open, onClose }: { open: Open; onClose(): void }) {
   const torrentCount = plan ? plan.items.filter((i) => !i.skip && i.torrent).length : 0
   const crossCount = usable.filter((i) => i.cross).length
 
+  /** 연 쪽에 옮긴(되돌린) 파일을 알린다. 못 읽어도 옮긴 결과는 그대로다 */
+  const tellMoved = async (batch: string | null) => {
+    if (open.mode !== 'move' || !open.onMoved || !batch) return
+    const moves = await api.moves().catch(() => [])
+    for (const e of moves) if (e.batch === batch) open.onMoved(e)
+  }
+
   const runMove = async () => {
     if (!plan || !dest || !usable.length) return
     if (
@@ -309,7 +313,9 @@ function MoveBody({ open, onClose }: { open: Open; onClose(): void }) {
     try {
       // 계획에서 확인한 파일만 보낸다. 다른 드라이브(원본을 지우는) 파일은 따로 알려, main이 그 밖의 파일은 원본을 지우지 않게 한다
       const req = moveRequest(usable, dest, settings.qbitConfirm && torrentOk)
-      setResult({ r: await api.move(req), undo: false, dest })
+      const r = await api.move(req)
+      setResult({ r, undo: false, dest })
+      await tellMoved(r.batch)
     } catch (e) {
       setResult({ r: { moved: 0, copied: 0, failed: [{ name: '옮기기', reason: errMsg(e) }], cancelled: 0, warnings: [], batch: null }, undo: false, dest })
     }
@@ -324,6 +330,7 @@ function MoveBody({ open, onClose }: { open: Open; onClose(): void }) {
     setCancelling(false)
     try {
       setResult({ r: await api.undoMove(batch), undo: true, dest: null })
+      await tellMoved(batch)
     } catch (e) {
       setResult({ r: { moved: 0, copied: 0, failed: [{ name: '되돌리기', reason: errMsg(e) }], cancelled: 0, warnings: [], batch: null }, undo: true, dest: null })
     }

@@ -111,8 +111,8 @@ export const tasteOwnedNote = (filter: OwnedFilter | 'all'): string =>
 
 export const tasteViewedHelp = (filter: OwnedFilter | 'all'): string =>
   filter === 'lack'
-    ? '뷰어로 본 작품도 추천에 넣습니다 (기본은 뺍니다. 확인 완료·즐겨찾기한 작품은 늘 뺍니다)'
-    : '가지지 않은 작품 중 뷰어로 본 작품도 넣습니다. 가진 작품은 이 설정과 관계없이 포함합니다.'
+    ? '뷰어로 본 작품과 휴지통으로 보낸 작품도 추천에 넣습니다 (기본은 뺍니다. 확인 완료·즐겨찾기한 작품은 늘 뺍니다)'
+    : '가지지 않은 작품 중 뷰어로 본 작품과 휴지통으로 보낸 작품도 넣습니다. 가진 작품은 이 설정과 관계없이 포함합니다.'
 
 type BoostSettings = Pick<Settings, 'tasteMuted' | 'tasteBoosted' | 'tasteBoostFactors'>
 

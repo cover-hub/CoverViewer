@@ -1,12 +1,13 @@
 // 내 취향 추천. PC 안의 데이터만 쓴다 (요청 없음).
 //  1. 취향 만들기: 가진 작품(무게 = 평점·재생·즐겨찾기, @shared/taste)의 배우·시리즈·감독·레이블·제작사를 무게대로 더하고,
+//     보고 평점 없이 버린 작품이 있는 배우·시리즈·감독·레이블은 조금 깎는다.
 //     장르는 "내 작품에서의 비율 ÷ 전체에서의 비율"(드문 장르를 많이 가졌을수록 크다), 제목 주제어는 내 작품 여럿에 나온 드문 낱말.
 //  2. 후보 모으기: 취향 위쪽에서 작품을 모으고 조건·보유 여부·기간·가리기로 거른다. 보유 후보는 따로 모은다.
 //     새 작품(scoreAll)은 기간 안의 작품을 모두 채점한다 (처음 보는 배우의 데뷔작도 장르·주제어·레이블·감독으로 걸린다).
 //  3. 점수: 후보마다 겹치는 것들의 합. 보유 작품은 자신의 기여를 뺀다. 같은 까닭이 목록을 채우지 않게 되풀이되면 깎는다.
 //  4. 보유 아닌 후보는 가진 작품·뺀 작품의 다른 판을 빼고, 추천끼리도 한 판만 남긴다 (variants.ts의 isVariant).
 import type { DatabaseSync } from 'node:sqlite'
-import { boostFactorOf, TORRENT_WEIGHT, tasteJitter, type TasteSeed } from '@shared/taste'
+import { boostFactorOf, DISLIKE_MAX, DISLIKE_WEIGHT, TORRENT_WEIGHT, tasteJitter, type TasteSeed } from '@shared/taste'
 import type { OwnedFilter, TasteCondition, TasteEntry, TasteFilters, TasteKind, TastePick, TasteResult, TasteScore } from '@shared/types'
 import type { PersonNames } from './names'
 import type { OwnedWorks } from './owned'
@@ -38,6 +39,8 @@ export interface TasteRequest extends TasteFilters {
   downloaded?: { codes: string[]; filter: 'hide' | 'only' | 'all' }
   /** 토렌트 때문에 새로 넣은 씨앗만. 기존 보유·즐겨찾기 씨앗은 여기에 넣지 않는다 */
   torrentSeeds?: string[]
+  /** 보고 평점 없이 버린 작품. 그 배우·시리즈·감독·레이블의 무게를 조금 깎기만 한다 (씨앗이 아니라 작품 수·장르·주제어에는 넣지 않는다) */
+  disliked?: string[]
   /** 생략하면 없는 작품만. 가진 작품은 자신을 뺀 취향으로 채점한다 */
   owned?: OwnedFilter | 'all'
   /** 이 날 이후 발매 (null = 전체) */
@@ -127,6 +130,8 @@ interface Cand {
 interface SeedData {
   weights: Map<number, number>
   torrentSeeds: Set<number>
+  /** 버린 작품 때문에 깎을 무게 (열쇠 → 합) */
+  dislikes: Map<string, number>
   rowById: Map<number, Row>
   castBy: Map<number, Row[]>
   genreRows: Row[]
@@ -232,6 +237,8 @@ export class TasteQueries {
   private stats: CorpusStats
   /** 마지막 결과 (같은 요청·같은 가진 작품이면 다시 계산하지 않는다) */
   private last: { key: string; value: Paged<TasteResult> } | null = null
+  /** 마지막 가진 작품 점수 (정리 후보를 다시 열 때. 자기 기여를 작품마다 빼서 1,700편에 3초쯤 걸린다) */
+  private lastOwned: { key: string; value: Record<string, number> } | null = null
 
   constructor(
     private db: DatabaseSync,
@@ -257,6 +264,17 @@ export class TasteQueries {
     const p = this.buildProfile(req, flags)
     const c: Candidates = { cand: new Set(ids), excluded: [], scoreAll: true, owned: new Set(JSON.parse(this.owned.ids) as number[]), torrentSeeds: new Set() }
     return new Map(this.scoreCandidates(req, flags, p, c).map((t) => [t.id, t.score]))
+  }
+
+  /** 가진 작품(품번)마다의 취향 점수 (내 영상 › 정리 후보). 데이터에 없는 품번은 빠진다 */
+  ownedScores(req: TasteRequest, codes: string[]): Record<string, number> {
+    const key = JSON.stringify([req, this.owned.ids, codes])
+    if (this.lastOwned?.key === key) return this.lastOwned.value
+    const ids = this.works.idsByCodes(codes)
+    const scores = this.scores(req, [...new Set(ids.values())])
+    const value = Object.fromEntries([...ids].flatMap(([code, id]) => (scores.has(id) ? [[code, Math.round(scores.get(id)! * 10) / 10]] : [])))
+    this.lastOwned = { key, value }
+    return value
   }
 
   /** 가려짐·보유 여부와 관계없이 지금 뷰어 작품 하나만 설명한다 */
@@ -355,6 +373,7 @@ export class TasteQueries {
     return {
       weights,
       torrentSeeds,
+      dislikes: this.dislikeWeights(req.disliked ?? []),
       rowById: new Map(seedRows.map((r) => [Number(r.id), r])),
       castBy,
       genreRows,
@@ -363,6 +382,22 @@ export class TasteQueries {
       directorsBy: group(directors),
       genresBy: group(genres),
     }
+  }
+
+  /** 버린 작품의 배우·시리즈·감독·레이블마다 깎을 무게. 출연자가 많은 작품은 씨앗처럼 한 사람의 몫을 줄인다 */
+  private dislikeWeights(codes: string[]): Map<string, number> {
+    const out = new Map<string, number>()
+    if (!codes.length) return out
+    const json = JSON.stringify([...new Set(this.works.idsByCodes(codes).values())])
+    const add = (kind: EntityKind, id: unknown, w = DISLIKE_WEIGHT) => out.set(keyOf(kind, Number(id)), (out.get(keyOf(kind, Number(id))) ?? 0) + w)
+    for (const r of this.db.prepare('SELECT series_id, label_id FROM work WHERE id IN (SELECT value FROM json_each(?))').all(json) as Row[]) {
+      if (r.series_id !== null) add('series', r.series_id)
+      if (r.label_id !== null) add('label', r.label_id)
+    }
+    for (const r of this.db.prepare('SELECT director_id FROM work_director WHERE work_id IN (SELECT value FROM json_each(?))').all(json) as Row[]) add('director', r.director_id)
+    const cast = this.db.prepare('SELECT actress_id, COUNT(*) OVER (PARTITION BY work_id) n FROM work_actress WHERE work_id IN (SELECT value FROM json_each(?))').all(json) as Row[]
+    for (const r of cast) add('actress', r.actress_id, DISLIKE_WEIGHT * Math.min(1, 3 / Number(r.n)))
+    return out
   }
 
   private buildProfile(req: TasteRequest, flags: GenreFlags, data = this.loadSeeds(req), omitted = new Set<number>(), base?: ProfileTotals): Profile {
@@ -414,7 +449,9 @@ export class TasteQueries {
       }
     }
     const totals = base ?? { acc: new Map([...acc].map(([k, a]) => [k, { ...a }])), genreSum, genreWorks, themeSum, totalWeight, vrWeight, omnibusWeight }
-    for (const a of acc.values()) a.aff = CAP[a.kind as EntityKind] * (1 - Math.exp(-a.sum / TAU[a.kind as EntityKind]))
+    // 보고 버린 작품은 있는 취향을 조금 깎기만 한다 (절반까지)
+    const kept = (a: Acc) => a.sum - Math.min(a.sum * DISLIKE_MAX, data.dislikes.get(keyOf(a.kind, a.id ?? a.name)) ?? 0)
+    for (const a of acc.values()) a.aff = CAP[a.kind as EntityKind] * (1 - Math.exp(-kept(a) / TAU[a.kind as EntityKind]))
 
     // 장르: 내 작품에서의 비율이 전체보다 얼마나 큰지 (ln). 우연히 몇 편 겹친 것은 줄인다.
     if (genreSum.size && totalWeight > 0) {
@@ -456,7 +493,7 @@ export class TasteQueries {
     const byKind = (kind: TasteKind) => sorted.get(kind) ?? []
     // 화면에 보낼 모양. 무게 막대는 그 종류에서 가장 큰 것을 1로: 무게 합(친밀도는 많이 가지면 거의 같아진다), 장르만 친밀도
     const barMax = new Map<TasteKind, number>()
-    const bar = (a: Acc) => (a.kind === 'genre' ? a.aff : a.sum * boostOf(keyOf(a.kind, a.id ?? a.name)))
+    const bar = (a: Acc) => (a.kind === 'genre' ? a.aff : kept(a) * boostOf(keyOf(a.kind, a.id ?? a.name)))
     for (const [kind, list] of sorted) barMax.set(kind, Math.max(...list.map(bar)) || 1)
     const entry = (a: Acc): TasteEntry => ({
       kind: a.kind,

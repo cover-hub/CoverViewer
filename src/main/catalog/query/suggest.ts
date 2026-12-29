@@ -6,7 +6,7 @@ import { looseKey, personLooseKeys } from '@shared/kana'
 import { mainName } from '@shared/nameKo'
 import type { PersonKind, Suggestion, SuggestResult } from '@shared/types'
 import { looseVariants, type PersonNames } from './names'
-import { actressImage, likeArg, MAX_CODES, personName, type Row } from './sql'
+import { actressImage, likeArg, looseLikeArg, MAX_CODES, personName, type Row } from './sql'
 import type { Works } from './works'
 
 export class Suggest {
@@ -27,7 +27,7 @@ export class Suggest {
       list = rows.map((r) => ({
         id: Number(r.id),
         loose: (r.loose as string | null) ?? personLooseKeys((r.kana as string | null) ?? null, (r.romaji as string | null) ?? null),
-        text: `${r.kanji ?? ''}|${r.kana ?? ''}`,
+        text: cleanText(`${r.kanji ?? ''}|${r.kana ?? ''}`),
         works: Number(r.works),
       }))
       this.people[kind] = list
@@ -54,6 +54,10 @@ export class Suggest {
     const items: Suggestion[] = []
     let best = -1
     const lower = t.toLowerCase()
+    // 저장된 이름은 원문 그대로라 전각 글자·부호가 있다. 부호는 너비를 가리지 않고, 붙여 넣은 원문 그대로도 찾는다
+    const likes = [...new Set([looseLikeArg(t), likeArg(input.trim())])]
+    const same = (n: string | null) => !!n && cleanText(n).toLowerCase() === lower
+    const includes = (n: string | null) => !!n && cleanText(n).toLowerCase().includes(lower)
 
     // 품번·범위·계열
     const range = parseRange(t, MAX_CODES)
@@ -108,8 +112,10 @@ export class Suggest {
       }
     }
     if (hasCjk) {
-      conds.push("kanji LIKE ? ESCAPE '\\'", "kana LIKE ? ESCAPE '\\'")
-      params.push(likeArg(t), likeArg(t))
+      for (const like of likes) {
+        conds.push("kanji LIKE ? ESCAPE '\\'", "kana LIKE ? ESCAPE '\\'")
+        params.push(like, like)
+      }
     }
     if (/^[A-Za-z][A-Za-z\s.'-]*$/.test(t) && t.length >= 2) {
       conds.push("romaji LIKE ? ESCAPE '\\'")
@@ -129,7 +135,7 @@ export class Suggest {
       for (const r of rows) {
         const exact =
           koExact('actress', r) ||
-          (r.kanji && String(r.kanji).replace(/\s+/g, '').toLowerCase() === compact) ||
+          (r.kanji && cleanText(r.kanji).replace(/\s+/g, '').toLowerCase() === compact) ||
           (r.romaji && String(r.romaji).toLowerCase().replace(/\s+/g, '') === lower.replace(/\s+/g, '')) ||
           (key.length >= 4 &&
             keys.some((k) =>
@@ -168,11 +174,11 @@ export class Suggest {
 
     // 장르 (한국어 이름 포함)
     const genres = this.genreList()
-      .filter((g) => [g.ja, g.en, g.ko].some((n) => n && n.toLowerCase().includes(lower)))
+      .filter((g) => [g.ja, g.en, g.ko].some(includes))
       .slice(0, 6)
     for (const g of genres) {
       const name = g.ja ?? g.en ?? `#${g.id}`
-      if (best < 0 && [g.ja, g.en, g.ko].some((n) => n && n.toLowerCase() === lower)) best = items.length
+      if (best < 0 && [g.ja, g.en, g.ko].some(same)) best = items.length
       items.push({ kind: 'genre', id: g.id, label: name, sub: g.ko ?? (g.ja ? g.en : null), count: g.works })
     }
 
@@ -180,12 +186,14 @@ export class Suggest {
     if ([...t].length >= 2) {
       for (const kind of ['maker', 'label', 'series'] as const) {
         const rows = this.db
-          .prepare(`SELECT * FROM ${kind} WHERE ja LIKE ? ESCAPE '\\' OR en LIKE ? ESCAPE '\\' ORDER BY works DESC LIMIT ${kind === 'series' ? 4 : 3}`)
-          .all(likeArg(t), likeArg(t)) as Row[]
+          .prepare(
+            `SELECT * FROM ${kind} WHERE ${likes.map(() => "ja LIKE ? ESCAPE '\\' OR en LIKE ? ESCAPE '\\'").join(' OR ')} ORDER BY works DESC LIMIT ${kind === 'series' ? 4 : 3}`,
+          )
+          .all(...likes.flatMap((like) => [like, like])) as Row[]
         for (const r of rows) {
           const ja = r.ja as string | null
           const en = r.en as string | null
-          if (best < 0 && [ja, en].some((n) => n && n.toLowerCase() === lower)) best = items.length
+          if (best < 0 && [ja, en].some(same)) best = items.length
           items.push({ kind, id: Number(r.id), label: ja ?? en ?? `#${r.id}`, sub: ja && en && ja !== en ? en : null, count: Number(r.works) })
         }
       }

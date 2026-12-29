@@ -127,7 +127,7 @@ export function appHandlers({
       scheduleRestore: (from, files) => scheduleRestore(userData, String(from), strList(files, 50), restoreBlock),
       cancelRestore: () => cancelRestore(userData),
       checkRestore: (from, files) => checkRestore(userData, String(from), strList(files, 50), restoreBlock),
-      // "0.1.0 · abc1234 · 2026-10-12 13:05" (버전은 늘 0.1.0이라 커밋·빌드 시각을 붙여 어느 판인지 보인다)
+      // "0.2.0 · abc1234 · 2026-10-12 13:05" (버전은 공개 배포 때만 올리므로 커밋·빌드 시각을 붙여 어느 판인지 보인다)
       version: () => versionText(app.getVersion(), buildInfo()),
       takeNotices: () => notices.take(),
     },

@@ -15,6 +15,7 @@ export const VIDEO_FILES = {
   played: 'played.json', // 재생 기록 (열쇠마다 마지막 재생·횟수)
   plays: 'plays.jsonl', // 재생 로그 (재생할 때마다 한 줄)
   potplayer: 'potplayer.json', // PotPlayer에서 바로 연 재생 (PotPlayer 레지스트리 목록을 읽어 알아낸 것, videos/potplayer.ts)
+  trashed: 'trashed.json', // 휴지통으로 보낸 작품 (품번마다 보낸 때·그때 평점, videos/trashed.ts)
   potplayerRead: 'potplayer-read.reg', // PotPlayer 레지스트리 목록을 reg export로 받는 임시 파일 (읽고 바로 지운다)
   media: 'media.json', // 영상 정보 (해상도·길이 …)
   thumbs: 'thumbs.json', // 썸네일 정보
@@ -46,6 +47,7 @@ export const DATA = {
   played: inVideos('played'), // 내 영상 재생 기록
   plays: inVideos('plays'), // 내 영상 재생 로그 (재생할 때마다 한 줄)
   potplayer: inVideos('potplayer'), // 내 영상: PotPlayer에서 바로 연 재생 (날짜는 앱이 알아챈 때라 다시 만들 수 없다)
+  trashed: inVideos('trashed'), // 내 영상: 휴지통으로 보낸 작품 (추천에서 빼고 카드에 "보고 버림"을 보인다)
   manualTitles: 'translate/manual-titles.json', // 직접 고친 번역 제목 (번역 DB titles.db는 다시 만들 수 있어 사본을 따로 둔다)
   operations: 'operations.json', // 중요한 작업 결과 (화면에는 최근 1000건)
   subtitleHistory: inVideos('subtitleHistory'), // AutoSubtitle 전달 내역 (최근 파일 1000개)
@@ -103,6 +105,7 @@ export const BACKUP_FILES: readonly string[] = [
   DATA.played,
   DATA.plays,
   DATA.potplayer,
+  DATA.trashed,
   DATA.manualTitles,
   DATA.operations,
   DATA.subtitleHistory,

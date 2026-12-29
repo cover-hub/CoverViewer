@@ -4,6 +4,8 @@ import { logError } from './appLog'
 
 /** 연속 실패 중 app.log에 남기는 간격: 첫 번과 이후 이 횟수마다 */
 export const FAIL_LOG_EVERY = 10
+/** 다른 프로그램이 파일을 놓기를 5초마다 기다리는 예약(평점·휴지통)이 app.log에 남기는 간격 (재시도 횟수, 한 시간쯤). 며칠씩 공유 중인 파일이 다른 기록을 밀어내지 않게 한다 */
+export const WAIT_LOG_EVERY = 720
 
 /**
  * 연속 실패의 첫 번과 이후 every번째마다만 logError로 남긴다 (디스크가 가득 찬 채로 오래 두거나 파일이 잠긴 채 다시 시도하는 경우).

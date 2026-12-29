@@ -3,11 +3,11 @@ import { useConfirm } from '../confirm'
 import { useTabScope, useTabValue } from '../tabState'
 import { restoredSettingsQuery } from '../tabStateView'
 import { matchingSettings, SETTINGS_SECTIONS, type SettingsSectionId } from '../settingsView'
-import type { CacheStats, Settings } from '@shared/types'
+import { PLAY_LABEL_PARTS, type CacheStats, type PlayLabelPart, type Settings } from '@shared/types'
 import type { AutoSubtitleInfo } from '@shared/videoTypes'
 import { BackupManager } from '../components/BackupManager'
 import { CodeUrlSection } from '../components/CodeUrlSettings'
-import { JobProgress, jobBusy, useCatalogActions } from '../components/CatalogPanel'
+import { BrowserDownloadHint, JobProgress, jobBusy, useCatalogActions } from '../components/CatalogPanel'
 import { Icon } from '../components/Icon'
 import { HideSection, SearchDefaultsSection } from '../components/SearchSettings'
 import { TermsEditor } from '../components/TermsEditor'
@@ -210,12 +210,19 @@ function DataSection() {
             <span>
               {catalog.latest.date}
               {catalog.latest.sizeText ? ` · ${catalog.latest.sizeText}` : ''}
-              {catalog.updateAvailable ? <b className="ok-text"> · 새 데이터 있음</b> : catalog.ready ? <span className="muted"> · 최신</span> : null}
+              {catalog.updateAvailable ? <b className="ok-text"> · 새 데이터 있음</b> : catalog.ready && !catalog.checkFailed ? <span className="muted"> · 최신</span> : null}
             </span>
           ) : (
             <span className="muted">확인 안 함</span>
           )}
-          {catalog.lastCheck && <span className="muted small">({relativeTime(catalog.lastCheck, now)} 확인)</span>}
+          {catalog.checkFailed ? (
+            <span className="err small">
+              {catalog.lastCheck ? `${relativeTime(catalog.lastCheck, now)} ` : ''}확인 실패
+              {catalog.lastOk ? ` · 마지막 성공 ${relativeTime(catalog.lastOk, now)}` : catalog.latest?.date ? ' · 예전에 확인한 값' : ''}
+            </span>
+          ) : (
+            catalog.lastCheck && <span className="muted small">({relativeTime(catalog.lastCheck, now)} 확인)</span>
+          )}
         </div>
       </div>
       <div className="row">
@@ -241,9 +248,10 @@ function DataSection() {
         </div>
       </div>
       {catalog.job && <JobProgress job={catalog.job} />}
+      <BrowserDownloadHint />
       <p className="muted small">
-        r18.dev가 매주 화요일 공개하는 덤프(CC0)를 파일 하나로 받아 PC 안에 데이터베이스를 만듭니다. 검색할 때는 인터넷에 요청하지 않습니다. 새 데이터 확인은 덤프 목록 페이지를 한
-        번 읽습니다.
+        r18.dev가 매주 화요일 공개하는 덤프(CC0)를 파일 하나로 받아 PC 안에 데이터베이스를 만듭니다. 검색할 때는 인터넷에 요청하지 않습니다. 새 데이터 확인은 이번 주 파일이
+        올라왔는지만 묻습니다.
       </p>
     </section>
   )
@@ -309,7 +317,21 @@ function VideoRootsSection() {
           재생하고 창으로 돌아오면 평점 묻기
         </label>
       </div>
-      <p className="muted small">앱에서 파일 하나를 재생한 뒤 돌아오면 그 파일의 평점을 묻습니다. 잠긴 파일은 재생을 멈춘 뒤 같은 알림에서 다시 할 수 있습니다.</p>
+      <p className="muted small">
+        앱에서 파일 하나를 재생한 뒤 돌아오면 그 파일의 평점을 매기거나 파일·자막을 휴지통으로 보낼 수 있습니다. 재생·공유 중이라 잠긴 파일은 기다렸다 풀리면 자동으로 처리합니다.
+        휴지통 예약은 내 영상 위쪽에서 볼 수 있고 취소할 수 있습니다.
+      </p>
+      <div className="row">
+        <label>보고 버린 작품</label>
+        <label className="check">
+          <input type="checkbox" checked={s.trashedTaste} onChange={(e) => set({ trashedTaste: e.target.checked })} />
+          취향 점수에서 조금 깎기
+        </label>
+      </div>
+      <p className="muted small">
+        휴지통으로 보낸 작품은 추천에서 빼고 검색 카드에 "보고 버림"을 보입니다. 켜 두면 재생하고 평점 없이 버린 작품의 배우·시리즈·감독·레이블을 취향에서 조금 깎습니다
+        (절반까지만). 보지 않고 정리한 작품과 평점을 준 작품은 깎지 않습니다.
+      </p>
       <div className="row">
         <label>qBittorrent 파일 확인</label>
         <label className="check">
@@ -501,7 +523,9 @@ function TranslateSection() {
   )
 }
 
-/** 화면: 표지 표시·카드 크기·한 쪽 수·제목·이름·장르 */
+const PLAY_LABEL_NAMES: Record<PlayLabelPart, string> = { action: '“재생” 글자', quality: '화질', name: '파일 이름' }
+
+/** 화면: 표지 표시·카드 크기·재생 버튼 글·한 쪽 수·제목·이름·장르 */
 function DisplaySection() {
   const { settings: s, updateSettings: set } = useApp()
   return (
@@ -521,6 +545,22 @@ function DisplaySection() {
           <option value="medium">보통</option>
           <option value="large">크게</option>
         </select>
+      </div>
+      <div className="row">
+        <label>카드 재생 버튼</label>
+        <div className="row-value grow">
+          {PLAY_LABEL_PARTS.map((part) => (
+            <label key={part} className="check">
+              <input
+                type="checkbox"
+                checked={s.playLabel.includes(part)}
+                onChange={(e) => set({ playLabel: PLAY_LABEL_PARTS.filter((p) => (p === part ? e.target.checked : s.playLabel.includes(p))) })}
+              />
+              {PLAY_LABEL_NAMES[part]}
+            </label>
+          ))}
+          <span className="muted small">표지 오른쪽 위 ▶ 옆에 보일 것 · 긴 파일 이름은 카드 너비에서 잘립니다 (마우스를 올리면 전부 보임)</span>
+        </div>
       </div>
       <div className="row">
         <label>한 쪽에 보일 수</label>

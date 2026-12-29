@@ -23,7 +23,22 @@ import { CancelledError, companions, renameNoReplace, renameSafe, retry, sameFil
 import { fileMark } from './rename'
 import { fileId, relDir } from './scan'
 import { trashBusy } from './trash'
-import { copySub, DISCARD_HINT, errorText, intact, moveError, record, removeTemp, RESERVE, setPending, StopError, tempName, type MoveEnv } from './move/common'
+import {
+  copySub,
+  DISCARD_HINT,
+  errorText,
+  intact,
+  isMoveSource,
+  moveError,
+  moveSourceLost,
+  record,
+  removeTemp,
+  RESERVE,
+  setPending,
+  StopError,
+  tempName,
+  type MoveEnv,
+} from './move/common'
 import { discardJournal, recoverMove } from './move/journal'
 import { blankItem, newPass, planFile, type Item } from './move/plan'
 import { resolveTarget, type Target } from './move/target'
@@ -320,12 +335,12 @@ async function moveOne(
 
   record(ctx, entry, it.undo?.id ?? null, companions(it.dest).length)
   if (subtitlesSettled(ctx.store.state.get().pendingMove!)) setPending(ctx, null)
-  if (it.cross) env.log?.(`옮김 (복사·비교 뒤 원본 지움): ${it.src} → ${it.dest}`)
+  if (it.cross) env.log?.(`옮김 (복사·비교함${fs.existsSync(it.src) ? '. 원래 자리에 다른 파일이 있음' : ', 원본 지움'}): ${it.src} → ${it.dest}`)
   return { copied: it.cross, warnings }
 }
 
 /**
- * 다른 드라이브: 임시 이름으로 복사·비교 → 복사본이 그대로인지 확인 → 원본 지우기 → 최종 이름. 자막도 같다 (함께 쓰는 자막은 복사만). 옮긴 자막 이름을 돌려준다.
+ * 다른 드라이브: 임시 이름으로 복사·비교 → 복사본과 원본이 그대로인지 확인 → 원본 지우기 → 최종 이름. 자막도 같다 (함께 쓰는 자막은 복사만). 옮긴 자막 이름을 돌려준다.
  * 원본을 지우기 전의 실패·취소는 복사본만 지우고 예외. 원본을 지운 뒤 최종 이름을 못 붙이면 StopError (진행 기록이 남는다).
  */
 async function copyThenDelete(
@@ -350,6 +365,64 @@ async function copyThenDelete(
     subs: subs.map((s) => [path.basename(s.src), path.basename(s.temp), s.shared]),
   }
 
+  const sourceBase = ctx.store.current.get(it.file!.root)!
+  /** 영상 복사본의 비교가 끝났다 */
+  let verified = false
+  /** 자막 복사본의 상태 (원래 이름 → 복사함 / 원본까지 다시 확인함) */
+  const subDone = new Map<string, 'copied' | 'checked'>()
+  /** 원본을 지우기 직전의 진행 기록. 되찾을 때 원본·복사본이 기록한 그 파일인지 볼 수 있게 표시를 함께 남긴다 */
+  const deleting = (list: typeof subs): PendingMove => ({
+    ...pending,
+    step: 'delete',
+    videoStep: 'delete',
+    videoIdentity: subIdentity(temp),
+    subs: list.map((s) => [path.basename(s.src), path.basename(s.temp), s.shared]),
+    subStates: Object.fromEntries(list.map((s) => [path.basename(s.src), { step: s.shared ? 'finish' : 'delete', size: s.size, source: s.source, copy: subIdentity(s.temp) }])),
+  })
+  /** 영상 원본은 그대로인데 자막 원본만 없어졌으면, 복사본을 지우기 전에 원래 자리로 되돌려 둔다 (하나뿐인 자막). 되돌린 이름을 돌려준다 */
+  const returnSubs = (): string[] =>
+    subs
+      .filter((s) => subDone.has(path.basename(s.src)) && intact(s.temp, s.size) && !fs.existsSync(s.src))
+      .map((s) => {
+        try {
+          copySub(s.temp, s.src)
+        } catch (e) {
+          throw new StopError(`자막 ${path.basename(s.src)}의 원본이 없어졌는데 되살리지 못했습니다. 복사본(${s.temp})과 진행 기록을 남겼습니다: ${errorText(e)}`)
+        }
+        return path.basename(s.src)
+      })
+  /**
+   * 원본을 지우기 전에 그만둔다: 복사본을 지운다. 다만 비교가 끝난 뒤 원본이 없어졌거나(다른 프로그램이 지움·바꿈) 드라이브가 빠져 확인할 수 없으면
+   * 복사본이 하나뿐일 수 있어 지우지 않고, 원본을 지운 뒤와 같은 기록으로 남긴다 (되찾을 때 원본이 있으면 복사본을 지우고, 없으면 이름을 붙인다).
+   */
+  const abandon = (why: unknown): never => {
+    if (!verified || !intact(temp, base.entry.size)) return discard(ctx, temps, why)
+    let lost = true
+    try {
+      lost = moveSourceLost(it.src, sourceBase, base.entry)
+    } catch {
+      // 확인할 수 없으면 없어진 것과 같이 복사본을 남긴다
+    }
+    if (!lost) {
+      const saved = returnSubs()
+      return discard(ctx, temps, saved.length ? new StopError(`${errorText(why)}. 원래 자리에서 없어진 자막은 복사본으로 되살렸습니다: ${saved.join(', ')}`) : why)
+    }
+    // 원본을 지우기 직전의 기록이 이미 있으면 그대로 둔다
+    if (ctx.store.state.get().pendingMove?.step !== 'delete') {
+      // 자막 복사본도 원본이 없으면 남긴다. 원본 자막이 그 자리에 있으면(그새 바뀌어 멈춘 것 포함) 복사본만 지운다. 못 지우면 다음에 지우게 적는다
+      const state = (s: (typeof subs)[number]) => subDone.get(path.basename(s.src))
+      const keep = subs.filter((s) => state(s) === 'checked' || (state(s) && !fs.existsSync(s.src)))
+      const stuck = subs.filter((s) => !keep.includes(s) && !removeTemp(s.temp)).map((s): [string, string] => [it.target!.root.id, path.relative(targetBase(ctx, it), s.temp)])
+      try {
+        if (stuck.length) ctx.store.state.update((s) => ({ ...s, moveLeftovers: [...s.moveLeftovers, ...stuck] }))
+        setPending(ctx, deleting(keep))
+      } catch {
+        // 기록을 못 바꿔도 앞 기록과 복사본은 남는다
+      }
+    }
+    throw new StopError(`${errorText(why)}. 원본이 없어졌거나 확인할 수 없어 비교가 끝난 복사본(${temp})과 진행 기록을 남겼습니다. 다음 옮기기 전이나 앱을 켤 때 정리합니다`)
+  }
+
   // ---- 1. 임시 이름으로 복사하고 끝까지 비교 (원본은 그대로) ----
   setPending(ctx, pending)
   try {
@@ -357,46 +430,63 @@ async function copyThenDelete(
     if (free !== null && free < it.bytes + RESERVE) throw new Error(`옮길 곳 드라이브의 빈 공간이 모자랍니다 (여유 ${gb(RESERVE)}를 남기면 ${gb(Math.max(0, free - RESERVE))}뿐)`)
     report('copy', 0)
     await env.fs.copy(it.src, temp, { signal, onBytes: (phase, n) => report(phase, phase === 'copy' ? n : it.size + n) })
+    verified = true
     for (const s of subs) {
       await env.fs.copy(s.src, s.temp, { signal })
+      subDone.set(path.basename(s.src), 'copied')
       checkSubFile(ctx, it.file!.root, path.relative(ctx.store.current.get(it.file!.root)!, s.src), s.source, s.size)
+      subDone.set(path.basename(s.src), 'checked')
     }
     if (signal.aborted) throw new CancelledError()
-    // 복사하는 동안 원본이 바뀌었거나(받는 중·다른 프로그램이 씀) 옮길 곳에 그 이름이 생겼으면 그만둔다
-    const now = fs.statSync(it.src)
-    if (now.size !== base.entry.size || Math.round(now.mtimeMs) !== base.entry.mtime) throw new Error('복사하는 동안 원본이 바뀌었습니다 (원본은 그대로 두었습니다)')
+    // 복사하는 동안 원본이 고쳐졌거나(받는 중·다른 프로그램이 씀) 옮길 곳에 그 이름이 생겼으면 그만둔다.
+    // 비교까지 끝난 뒤 원본이 없어졌으면 복사본이 하나뿐이므로 원본을 지운 것과 같이 이어 한다
+    if (!moveSourceLost(it.src, sourceBase, base.entry) && !isMoveSource(it.src, base.entry)) throw new Error('복사하는 동안 원본이 바뀌었습니다 (원본은 그대로 두었습니다)')
     if (fs.existsSync(it.dest) || subs.some((s) => fs.existsSync(s.dest))) throw new Error('옮길 곳에 같은 이름의 파일이 생겼습니다 (덮어쓰지 않습니다)')
   } catch (e) {
-    discard(ctx, temps, e)
+    abandon(e)
   }
 
   // ---- 2. 원본 지우기: 진행 기록을 먼저 남기고, 비교가 끝난 복사본이 그대로 있을 때만 (백신 격리·다른 프로그램이 지웠을 수 있다) ----
   if (!intact(temp, base.entry.size) || subs.some((s) => !intact(s.temp, s.size)))
-    discard(ctx, temps, new StopError('비교가 끝난 복사본이 없어졌거나 크기가 바뀌어 원본을 지우지 않았습니다 (원본은 그대로)'))
+    abandon(new StopError('비교가 끝난 복사본이 없어졌거나 크기가 바뀌어 원본을 지우지 않았습니다 (원본은 그대로)'))
   try {
-    setPending(ctx, {
-      ...pending,
-      step: 'delete',
-      videoStep: 'delete',
-      videoIdentity: subIdentity(temp),
-      subStates: Object.fromEntries(subs.map((s) => [path.basename(s.src), { step: s.shared ? 'finish' : 'delete', size: s.size, source: s.source, copy: subIdentity(s.temp) }])),
-    })
+    setPending(ctx, deleting(subs))
   } catch (e) {
-    discard(ctx, temps, e)
+    abandon(e)
   }
   report('finish', it.size * 2)
   if (!intact(temp, base.entry.size) || subs.some((s) => !intact(s.temp, s.size)))
-    discard(
-      ctx,
-      temps,
-      new StopError('비교가 끝난 복사본이 원본을 지우기 전에 없어졌거나 크기가 바뀌어 원본을 지우지 않았습니다 (원본은 그대로). 옮길 곳 드라이브와 백신을 확인하세요'),
-    )
+    abandon(new StopError('비교가 끝난 복사본이 원본을 지우기 전에 없어졌거나 크기가 바뀌어 원본을 지우지 않았습니다 (원본은 그대로). 옮길 곳 드라이브와 백신을 확인하세요'))
+  /** 원래 자리에 옮기던 원본이 아닌 파일이 있다 (기다리는 사이 다른 프로그램이 바꿔 놓음) */
+  let replaced = false
   try {
-    await retry(() => env.fs.remove(it.src), REMOVE_TRIES)
+    await retry(() => {
+      // 잠긴 파일을 기다리는 사이 바뀔 수 있으니 지울 때마다 다시 본다. 다른 파일이면 지우지 않는다
+      replaced = !isMoveSource(it.src, base.entry)
+      if (!replaced) env.fs.remove(it.src)
+    }, REMOVE_TRIES)
   } catch (e) {
-    // 재생 중이거나 다른 프로그램이 쓰는 중: 복사본을 지우고 원본은 그대로 둔다.
-    // 그새 원본이 없어졌으면(ENOENT) 비교가 끝난 복사본이 남은 하나이므로 지우지 않고 이어서 이름을 붙인다
-    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') discard(ctx, temps, new Error(`원본을 지우지 못해 옮기지 않았습니다 (원본은 그대로): ${moveError(e)}`))
+    // 원본이 그대로 있을 때만(재생 중이거나 다른 프로그램이 쓰는 중) 복사본을 지운다. 그새 없어졌거나 다른 파일로 바뀌었으면
+    // 비교가 끝난 복사본이 남은 하나일 수 있으므로 지우지 않고 이어서 이름을 붙인다
+    let left = false
+    try {
+      left = isMoveSource(it.src, base.entry)
+      replaced = !left
+    } catch (err) {
+      try {
+        // 드라이브가 빠진 것이면 원본은 그 드라이브에 있다: 없어진 것으로 보고 마저 하지 않는다
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
+        moveSourceLost(it.src, sourceBase, base.entry)
+      } catch (err2) {
+        throw new StopError(`원본을 다시 확인하지 못했습니다. 복사본과 진행 기록은 남겼습니다: ${errorText(err2)}`)
+      }
+      replaced = false
+    }
+    if (left) discard(ctx, temps, new Error(`원본을 지우지 못해 옮기지 않았습니다 (원본은 그대로): ${moveError(e)}`))
+  }
+  if (replaced) {
+    warnings.push(`${it.name}: 옮기는 사이 원래 자리의 파일이 바뀌어 지우지 않았습니다. 바뀌기 전에 복사한 파일은 새 자리에 두었습니다`)
+    env.log?.(`원래 자리의 파일이 바뀌어 지우지 않음: ${it.src}`)
   }
   try {
     setPending(ctx, { ...ctx.store.state.get().pendingMove!, videoStep: 'finish' })

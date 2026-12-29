@@ -33,6 +33,7 @@ describe('데이터 폴더 이름 표', () => {
       'videos/played.json',
       'videos/plays.jsonl',
       'videos/potplayer.json',
+      'videos/trashed.json',
       'translate/manual-titles.json',
       DATA.operations,
       DATA.subtitleHistory,
@@ -115,7 +116,7 @@ describe('데이터 폴더 이름 표', () => {
     s.searches.set([{ label: 'SSIS', text: 'SSIS', terms: [] } as never])
     s.overrides.set({ 'SSIS-001': 'https://example.com/a.jpg' })
     s.found.set({ 'SSIS-002': { url: 'https://example.com/b.jpg', at: 2 } })
-    s.catalogState.set({ lastCheck: 3, latest: null, retryAt: null })
+    s.catalogState.set({ lastCheck: 3, latest: null, retryAt: null, lastOk: 3, failed: null })
     s.picks.set({ seen: null })
     s.names.set({ 'actress:1': '이름' })
     s.searchTranslations.set({ 동창회: '同窓会' })
@@ -162,11 +163,11 @@ describe('데이터 폴더 이름 표', () => {
     fs.writeFileSync(path.join(data, DATA.catalogState), JSON.stringify({ lastCheck: 123, latest }))
     const s = openStores(data, path.join(data, 'save'))
     expect(s.readFailures()).toEqual([])
-    expect(s.catalogState.get()).toStrictEqual({ lastCheck: 123, latest, retryAt: null })
+    expect(s.catalogState.get()).toStrictEqual({ lastCheck: 123, latest, retryAt: null, lastOk: null, failed: null })
     // 새 파일은 그대로 읽는다
-    s.catalogState.set({ lastCheck: 5, latest: null, retryAt: 9 })
+    s.catalogState.set({ lastCheck: 5, latest: null, retryAt: 9, lastOk: 4, failed: 'error' })
     expect(s.flushAll()).toEqual([])
-    expect(openStores(data, path.join(data, 'save')).catalogState.get()).toStrictEqual({ lastCheck: 5, latest: null, retryAt: 9 })
+    expect(openStores(data, path.join(data, 'save')).catalogState.get()).toStrictEqual({ lastCheck: 5, latest: null, retryAt: 9, lastOk: 4, failed: 'error' })
   })
 
   it('고친 한글 이름: 열쇠 모양과 빈칸을 거르고 100자까지', () => {

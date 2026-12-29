@@ -12,6 +12,8 @@ export class SavedSearchAlerts {
       searches: () => SavedSearch[]
       revision: () => string | null
       query: (entry: SavedSearch) => Promise<string[]>
+      /** codes 가운데 since(시각)의 날 뒤에 오늘까지 발매된 품번 */
+      released: (codes: string[], since: number) => Promise<string[]>
       emit: () => void
     },
   ) {}
@@ -72,7 +74,11 @@ export class SavedSearchAlerts {
     })
   }
 
-  /** 데이터 교체 직전에 현재 보유·확인·숨김 조건으로 기준을 맞춘다. 읽지 못했으면 다음 결과를 새 알림으로 만들지 않는다. */
+  /**
+   * 데이터 교체 직전에 현재 보유·확인·숨김 조건으로 기준을 맞춘다. 읽지 못했으면 다음 결과를 새 알림으로 만들지 않는다.
+   * 지난 기준 뒤에 발매된 작품은 새 결과로 둔다: 발매 예정으로 먼저 실린 작품은 발매일이 지나며 결과에 들어와,
+   * 여기서 말없이 기준에 넣으면 끝내 알리지 못한다.
+   */
   capture(): Promise<void> {
     return this.update(true)
   }
@@ -102,11 +108,14 @@ export class SavedSearchAlerts {
           const same = signature === previous.signature
           const old = new Set(previous.codes)
           const available = new Set(codes)
-          const fresh = !same
-            ? []
-            : [...new Set([...previous.fresh, ...(!capture && !previous.error && previous.revision !== revision ? codes.filter((c) => !old.has(c)) : [])])].filter((c) =>
-                available.has(c),
-              )
+          let added = same && !previous.error ? codes.filter((c) => !old.has(c)) : []
+          // 데이터가 그대로면 보유·확인·숨김이 바뀌어 들어온 것은 빼고, 그사이 발매된 것만 새 결과다
+          if (capture || previous.revision === revision) {
+            added = added.length && previous.at ? await this.deps.released(added, previous.at) : []
+            if (this.closed) return
+            if (this.deps.searches().find((e) => e.name === entry.name) !== entry || this.deps.revision() !== revision) continue
+          }
+          const fresh = same ? [...new Set([...previous.fresh, ...added])].filter((c) => available.has(c)) : []
           next = { name: entry.name, signature, revision, codes, fresh, at: Date.now(), error: null }
         } catch (e) {
           next = { ...previous, error: e instanceof Error ? e.message : String(e) }

@@ -208,7 +208,9 @@ describe('일본어 원제와 번역된 한글 제목을 함께 찾기', () => {
       expect(codes(q, { ...base, text: '"동창회"' }, '同窓会')).toEqual(codes(q, base, '同窓会'))
       expect(codes(q, { ...base, text: '동창회 再会' }, '同窓会')).toEqual(['ABC-001', 'DEF-009'])
       expect(codes(q, base, 'ABC')).toEqual(['ABC-001', 'XYZ-003']) // 품번은 번역 조건에서 찾지 않음
-      expect(codes(q, base, '同窓会%')).toEqual(['ABC-001', 'XYZ-003'])
+      // 부호는 떼고 찾는다 (제목의 전각 ％와 어긋나지 않게). %가 LIKE의 "아무 글자나"가 되지는 않는다
+      expect(codes(q, base, '同窓会%')).toEqual(codes(q, base, '同窓会'))
+      expect(codes(q, base, '同%再会')).toEqual(['ABC-001', 'XYZ-003'])
     }))
 
   it('대표에 없는 번역 낱말은 그 판을 보이고 필터·확인 숨기기·보유 조건을 그대로 쓴다', () =>

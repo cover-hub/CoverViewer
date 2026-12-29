@@ -10,6 +10,8 @@ import {
   navReset,
   openBack,
   openForward,
+  relocateViewers,
+  viewerCodes,
   type NavStack,
   type OpenNav,
 } from '../../src/renderer/src/navHistory'
@@ -103,5 +105,49 @@ describe('뷰어 이력 (비슷한 작품 고리)', () => {
     // 닫혀 있고 다시 열 것도 없으면 그대로
     const none: OpenNav<V> = { open: null, closed: null }
     expect(openForward(none)).toBe(none)
+  })
+})
+
+describe('작품 데이터를 바꾼 뒤의 뷰어 (relocateViewers)', () => {
+  interface W {
+    id: number | null
+    code: string
+    title?: string
+  }
+  interface V {
+    items: W[]
+    index: number
+    back?: V
+    forward?: V
+  }
+  const w = (id: number | null, code: string): W => ({ id, code })
+  const nav: OpenNav<V> = {
+    open: {
+      items: [w(1, 'A-1'), w(2, 'B-2')],
+      index: 1,
+      back: { items: [w(3, 'C-3')], index: 0, back: { items: [w(4, 'D-4')], index: 0 } },
+      forward: { items: [w(1, 'A-1')], index: 0 },
+    },
+    closed: { items: [w(5, 'E-5'), w(null, 'F-6')], index: 0 },
+  }
+
+  it('뒤로·앞으로 고리와 닫은 뷰어의 품번까지 겹치지 않게 모은다', () => {
+    expect(viewerCodes(nav).sort()).toEqual(['A-1', 'B-2', 'C-3', 'D-4', 'E-5', 'F-6'])
+    expect(viewerCodes<V>({ open: null, closed: null })).toEqual([])
+  })
+
+  it('고리 전체의 번호를 품번으로 바꾸고, 새 데이터에 없는 작품은 번호를 비운다', () => {
+    const found = new Map(['A-1', 'B-2', 'C-3', 'D-4', 'F-6'].map((code, i) => [code, { id: 11 + i, code, title: '새' }]))
+    const next = relocateViewers<W, V>(nav, new Set(viewerCodes(nav)), found)
+    expect(next.open).toMatchObject({ index: 1, items: [{ id: 11 }, { id: 12 }], back: { items: [{ id: 13 }], back: { items: [{ id: 14 }] } }, forward: { items: [{ id: 11 }] } })
+    expect(next.closed!.items).toEqual([w(null, 'E-5'), { id: 15, code: 'F-6', title: '새' }])
+  })
+
+  it('묻지 않은 품번(기다리는 사이 이어 붙인 쪽)은 그대로 두고, 바뀐 것이 없으면 받은 객체 그대로', () => {
+    const next = relocateViewers<W, V>(nav, new Set(['A-1']), new Map([['A-1', w(9, 'A-1')]]))
+    expect(next.open!.items).toEqual([w(9, 'A-1'), w(2, 'B-2')])
+    expect(next.open!.back).toBe(nav.open!.back)
+    expect(next.closed).toBe(nav.closed)
+    expect(relocateViewers<W, V>(nav, new Set(['A-1']), new Map([['A-1', w(1, 'A-1')]]))).toBe(nav)
   })
 })

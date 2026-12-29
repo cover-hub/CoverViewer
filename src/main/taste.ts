@@ -1,10 +1,10 @@
 // 내 취향 추천의 입력: 내 영상(평점 ㅁ·재생 횟수)과 보관함(즐겨찾기)으로 작품마다 무게를 매기고,
-// 추천에서 뺄 품번(확인 완료, 본 작품)을 모은다. 점수 계산은 작품 데이터 워커(catalog/query/taste.ts)가 한다.
+// 추천에서 뺄 품번(확인 완료, 본 작품, 휴지통으로 보낸 작품)을 모은다. 점수 계산은 작품 데이터 워커(catalog/query/taste.ts)가 한다.
 // 새 작품은 기간 안의 작품을 모두 채점하고, 마지막으로 새 작품을 본 뒤 들어온 것에 표시한다 (그 상태는 data\picks.json).
 import { fileRating } from '@shared/rating'
 import { boostFactorOf, cleanTasteConditions, cleanTasteFilters, FAVORITE_WEIGHT, TORRENT_WEIGHT, seedWeight, type TasteSeed } from '@shared/taste'
 import type { HistoryEntry, LibraryEntry, TasteCondition, TasteOptions } from '@shared/types'
-import type { PlayEntry, VideoFile } from '@shared/videoTypes'
+import type { PlayEntry, TrashedEntry, VideoFile } from '@shared/videoTypes'
 import type { TasteRequest, TasteSeen } from './catalog/query/taste'
 import { jpToday } from './catalog/query/sql'
 
@@ -25,7 +25,14 @@ export function tasteRequest(
   opts: TasteOptions,
   muted: string[],
   seen: TasteSeen | null = null,
-  adjustments: { hidden?: TasteCondition[]; boosted?: string[]; boostFactors?: Record<string, number>; torrents?: { codes: string[]; useTaste: boolean } } = {},
+  adjustments: {
+    hidden?: TasteCondition[]
+    boosted?: string[]
+    boostFactors?: Record<string, number>
+    torrents?: { codes: string[]; useTaste: boolean }
+    /** 휴지통으로 보낸 작품. useTaste면 보고 평점 없이 버린 것을 취향에서 조금 깎는다 */
+    trashed?: { works: Record<string, TrashedEntry>; useTaste: boolean }
+  } = {},
 ): TasteRequest {
   // 품번마다 가장 높은 평점 (복사본·분할 파일 중)
   const rating = new Map<string, number>()
@@ -51,6 +58,10 @@ export function tasteRequest(
   const canExclude = (code: string) => !includesOwned || !rating.has(code)
   for (const e of library) if ((e.checked || e.favorite) && canExclude(e.code)) exclude.add(e.code)
   if (!opts.showViewed) for (const h of history) if (canExclude(h.code)) exclude.add(h.code)
+  // 버린 작품: 다시 가진 것은 버린 것이 아니다. 보지 않고 버린 것(정리)·평점을 준 것은 싫어한다고 보지 않는다
+  const trashed = Object.entries(adjustments.trashed?.works ?? {}).filter(([code]) => !rating.has(code))
+  if (!opts.showViewed) for (const [code] of trashed) exclude.add(code)
+  const disliked = adjustments.trashed?.useTaste ? trashed.filter(([code, t]) => !t.rating && (played[code]?.count ?? 0) > 0 && !favorites.has(code)).map(([code]) => code) : []
 
   const days = PERIOD_DAYS[opts.period]
   const since = days === null ? null : new Date(Date.parse(jpToday()) - days * 86_400_000).toISOString().slice(0, 10)
@@ -66,6 +77,7 @@ export function tasteRequest(
     boostFactors: Object.fromEntries((adjustments.boosted ?? []).map((k) => [k, boostFactorOf(adjustments.boostFactors, k)])),
     owned: opts.owned ?? 'lack',
     ...(opts.shuffleSeed !== undefined ? { shuffleSeed: opts.shuffleSeed } : {}),
+    ...(disliked.length ? { disliked } : {}),
     ...(adjustments.torrents ? { downloaded: { codes: downloaded, filter: opts.downloaded ?? 'hide' }, torrentSeeds } : {}),
     ...cleanTasteFilters(opts),
     since,

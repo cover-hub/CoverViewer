@@ -3,7 +3,7 @@
 //   site.com@miae092fhd ㅁㅁ.mp4 → MIAE-092 ㅁㅁ.mp4, SSIS-001-C_cd2.mkv → SSIS-001 cd2-C.mkv, ㅁㅁsite800.com@SSIS-001.mp4 → ㅁㅁSSIS-001.mp4
 // 판본 꼬리표 (소유자 결정 2026-10-17): 중국어 자막 -C → "-C" (분할이 있으면 " cd2-C"), 무수정·유출(uncensored·Uncen·leaked·無修正·流出·Mosaic Removed …,
 // 품번 바로 뒤 -U·-UC) → " UC", LTX(-LTX·[LTX模型破解], 소유자 결정 2026-11-04) → " LTX", 4K(화질 표시만, 4k999.com@ 같은 사이트 이름은 아님) → " 4K",
-// 한글 자막판(자막) → " 자막". 이 순서로 붙인다.
+// 한글 자막판(자막) → " 자막". 이 순서로 붙인다. AI·nyap2p·쏘걸 표시는 남기지 않는다 (소유자 결정 2026-12-26).
 // 분할 표시는 훑기가 다시 알아보는 모양 하나(" cd2", @shared/videoNames의 PART_MARK)로 맞춘다. 꼬리표는 분할 표시 뒤에 둔다
 // (" UC cd2"처럼 앞에 두면 훑기가 cd2를 숫자 바로 뒤로 보지 못해 분할을 잃는다). 바꾼 이름은 훑기(nameHits)가 같은 품번·같은 분할 번호로 다시 읽고
 // 다른 품번 모양이 없어야 하며 (sameCodeAgain·otherCodes), 못 읽으면 부르는 쪽(codeNames.ts)이 바꾸지 않는다.
@@ -67,17 +67,12 @@ function family(code: string): string {
   return `${p.prefix}-${p.num}${suffix}`
 }
 
-/**
- * 이름(확장자 뺀 것)에서 그 품번의 분할 번호와 꼬리표.
- * scanned: 훑기가 이름에서 찾은 분할 번호 (정한 품번은 훑기가 분할을 보지 않아 null).
- * 분할은 cd·part·pt·disc 표시, 품번 뒤의 _2·-2, 끝의 A·B(letter) 차례로 본다. -C·-UC는 자막·무수정 표시라 분할이 아니다.
- */
-export function nameParts(base: string, code: string, scanned: number | null): CodeNameParts {
+/** 이름에서 분할·꼬리표를 찾을 때 함께 쓰는 것 (code가 ''이면 품번 자리 없이 이름 전체를 본다) */
+function readName(base: string, code: string) {
   const plain = cleanText(stripRating(base))
   const text = plain.replace(SITE_PREFIX, ' ')
   const src = codeSource(code)
   const rest = src ? text.replace(new RegExp(src, 'gi'), ' ') : text
-  const p = parseCode(code)
   // 품번 바로 뒤의 표시: -C·_C·C(붙음), -U, -UC, -CH
   const after = src ? new RegExp(`${src}(?:[-_]?(UC|U|CH|C))(?![A-Za-z0-9])`, 'i').exec(text) : null
   const mark = after?.[1]?.toUpperCase() ?? ''
@@ -88,6 +83,22 @@ export function nameParts(base: string, code: string, scanned: number | null): C
     k4: K4.test(rest),
     ko: KO_SUB.test(rest),
   }
+  return { plain, text, src, rest, tags }
+}
+
+/** 이름(확장자 뺀 것)의 판본 꼬리표. 중복 탭의 "판 다름"(dups.ts의 editionOf)이 품번 이름으로 바꾸기와 같은 규칙으로 읽게 한다 */
+export function codeTags(base: string, code: string): CodeTags {
+  return readName(base, code).tags
+}
+
+/**
+ * 이름(확장자 뺀 것)에서 그 품번의 분할 번호와 꼬리표.
+ * scanned: 훑기가 이름에서 찾은 분할 번호 (정한 품번은 훑기가 분할을 보지 않아 null).
+ * 분할은 cd·part·pt·disc 표시, 품번 뒤의 _2·-2, 끝의 A·B(letter) 차례로 본다. -C·-UC는 자막·무수정 표시라 분할이 아니다.
+ */
+export function nameParts(base: string, code: string, scanned: number | null): CodeNameParts {
+  const { plain, text, src, rest, tags } = readName(base, code)
+  const p = parseCode(code)
   // 숫자 분할: 떨어진 cd·part 표시, 품번 바로 뒤의 _2·-2 (자막 표시 -C 다음도)
   const loose = LOOSE_PART.exec(rest)
   let numeric = loose ? Number(loose[1]) : null

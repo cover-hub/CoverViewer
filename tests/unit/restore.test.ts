@@ -186,6 +186,17 @@ describe('백업 되살리기: 켤 때 적용', () => {
     expect(fs.existsSync(path.join(data, DATA.beforeRestoreDir))).toBe(false)
   })
 
+  it('되살린 내 영상 기록의 휴지통 예약은 비운다 (취소한 예약이 되살아나지 않게). 백업과 나머지 기록은 그대로', () => {
+    const data = setup('restore-trash-queue-')
+    const old = { roots: [{ id: 'a', path: 'X:/old' }], moves: [], ratingQueue: [{ id: 'r' }], trashQueue: [{ id: 't' }] }
+    const backup = path.join(DATA.backupDir, '2026-10-10', DATA.videos)
+    write(data, backup, JSON.stringify(old))
+    scheduleRestore(data, '2026-10-10', [DATA.videos], free)
+    expect(applyRestore(data, NOW)).toMatchObject({ error: null, files: [DATA.videos] })
+    expect(JSON.parse(read(data, DATA.videos))).toEqual({ ...old, trashQueue: [] })
+    expect(JSON.parse(read(data, backup))).toEqual(old)
+  })
+
   it('고른 파일만 되살리고, 지금 파일은 before-restore\\시각에 보관하며, 예약은 지운다', () => {
     const data = setup('restore-apply-')
     scheduleRestore(data, '2026-10-10', [DATA.library, DATA.videos], free)

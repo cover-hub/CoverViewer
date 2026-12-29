@@ -131,6 +131,8 @@ export class LlamaServer {
   private key = ''
   private log: string[] = []
   private starting: Promise<void> | null = null
+  /** stop을 부른 횟수: 포트를 찾는 사이에 껐으면 프로세스를 띄우지 않는다 */
+  private stops = 0
   private agent: http.Agent
 
   constructor(
@@ -156,8 +158,10 @@ export class LlamaServer {
   }
 
   private async doStart(): Promise<void> {
+    const stops = this.stops
     this.set('starting')
     this.port = await freePort()
+    if (stops !== this.stops) throw new Error('번역 서버를 켜는 중에 껐습니다')
     this.key = crypto.randomBytes(16).toString('hex')
     fs.mkdirSync(this.cacheDir, { recursive: true })
     // 제목은 짧아서 동시 번역 하나에 512토큰이면 넉넉하다. 슬롯끼리 캐시를 나눠 쓴다(-kvu).
@@ -211,7 +215,9 @@ export class LlamaServer {
     const deadline = Date.now() + 180_000
     while (Date.now() < deadline) {
       if (this.child !== child) throw new Error(this.error || '번역 서버가 시작하지 못했습니다')
-      if ((await this.health()) === 200) {
+      const status = await this.health()
+      // 묻는 사이에 껐으면 준비된 것으로 두지 않는다
+      if (this.child === child && status === 200) {
         this.set('ready')
         return
       }
@@ -244,6 +250,7 @@ export class LlamaServer {
   }
 
   stop(): void {
+    this.stops++
     const child = this.child
     this.child = null
     if (child) {

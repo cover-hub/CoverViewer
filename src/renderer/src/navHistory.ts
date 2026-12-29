@@ -77,3 +77,58 @@ export function openForward<T extends Linked<T>>(n: OpenNav<T>): OpenNav<T> {
   if (n.open) return n.open.forward ? { open: linkedForward(n.open), closed: null } : n
   return n.closed ? { open: n.closed, closed: null } : n
 }
+
+// ---------- 작품 데이터를 바꾼 뒤의 뷰어 ----------
+// 작품 번호(id)는 데이터를 새로 넣을 때마다 바뀐다. 열린 뷰어가 옛 번호로 물으면 다른 작품의 정보·표지가 나오므로 품번으로 다시 찾는다.
+
+interface WorkRef {
+  id: number | null
+  code: string
+}
+
+/** 뷰어 하나와 그 뒤로·앞으로 고리 */
+function* linkedAll<V extends Linked<V>>(v: V | null | undefined): Generator<V> {
+  if (!v) return
+  yield v
+  for (let b = v.back; b; b = b.back) yield b
+  for (let f = v.forward; f; f = f.forward) yield f
+}
+
+/** 열린 뷰어와 닫은 뷰어(뒤로·앞으로 고리 포함)에 든 품번 모두 */
+export function viewerCodes<V extends { items: WorkRef[]; back?: V; forward?: V }>(n: OpenNav<V>): string[] {
+  const codes = new Set<string>()
+  for (const v of [...linkedAll(n.open), ...linkedAll(n.closed)]) for (const w of v.items) codes.add(w.code)
+  return [...codes]
+}
+
+/**
+ * 뷰어의 작품을 품번으로 다시 찾은 것(found)으로 바꾼다. asked에 있는데 찾지 못한 작품은 새 데이터에 없는 것이라 번호를 비운다 (품번으로만 보인다).
+ * asked에 없는 품번(기다리는 사이 이어 붙인 쪽)은 그대로 둔다. 바뀐 것이 없으면 받은 객체 그대로.
+ */
+export function relocateViewers<T extends WorkRef, V extends { items: T[]; back?: V; forward?: V }>(
+  n: OpenNav<V>,
+  asked: ReadonlySet<string>,
+  found: ReadonlyMap<string, T>,
+): OpenNav<V> {
+  const items = (list: T[]): T[] => {
+    let changed = false
+    const next = list.map((w) => {
+      if (!asked.has(w.code)) return w
+      const f = found.get(w.code)
+      if ((f?.id ?? null) === w.id) return w
+      changed = true
+      return f ?? { ...w, id: null }
+    })
+    return changed ? next : list
+  }
+  const one = (v: V): V => {
+    const list = items(v.items)
+    const back = v.back && one(v.back)
+    const forward = v.forward && one(v.forward)
+    if (list === v.items && back === v.back && forward === v.forward) return v
+    return { ...v, items: list, ...(back ? { back } : {}), ...(forward ? { forward } : {}) }
+  }
+  const open = n.open && one(n.open)
+  const closed = n.closed && one(n.closed)
+  return open === n.open && closed === n.closed ? n : { open, closed }
+}

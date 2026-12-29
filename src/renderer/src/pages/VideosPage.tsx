@@ -3,6 +3,7 @@ import { FEATURES } from '@shared/edition'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { isNonDmmCode } from '@shared/videoNames'
 import { useFileConfirm } from '../confirm'
+import { Cleanup } from '../components/Cleanup'
 import { CoverGrid } from '../components/CoverCard'
 import { DupList } from '../components/DupList'
 import { FolderBrowser } from '../components/FolderBrowser'
@@ -18,6 +19,7 @@ import { VideoStats } from '../components/VideoStats'
 import { VideoTiles } from '../components/VideoTiles'
 import { WorksPickBar } from '../components/WorksPickBar'
 import { UndoHistory } from '../components/UndoHistory'
+import { PendingTrash } from '../components/PendingTrash'
 import { PickOne } from '../components/PickOne'
 import { useRouter, type VideosRecord, type VideosTab } from '../router'
 import { useApp, useKoTitles } from '../store'
@@ -48,6 +50,7 @@ const SHOW_LABEL: Record<Show, string> = {
   all: '전체',
   new: '새로 들어온 것',
   unplayed: '재생 안 한 것만',
+  unrated: '평점 밀린 것',
   nosub: '자막 없음',
   lowres: '화질 낮음',
   online: '연결됨',
@@ -73,8 +76,14 @@ function WorksTab({ active, recent }: { active: boolean; recent?: boolean }) {
   useEffect(() => {
     if (recent) showOnce('new')
   }, [recent, showOnce])
-  // 자막 없음을 보는 동안만 평점순으로 (자막을 먼저 만들 것). 다른 보기로 가면 원래 고르던 순서로 돌아온다
-  const { sort, dir, setSort, toggleDir } = useSortPref('videos.sort.works', WORKS_SORTS, 'added', WORKS_DEFAULT_DIR, show.includes('nosub') ? 'rating' : null)
+  // 자막 없음을 보는 동안만 평점순으로 (자막을 먼저 만들 것), 평점 밀린 것은 최근에 본 것부터. 다른 보기로 가면 원래 고르던 순서로 돌아온다
+  const { sort, dir, setSort, toggleDir } = useSortPref(
+    'videos.sort.works',
+    WORKS_SORTS,
+    'added',
+    WORKS_DEFAULT_DIR,
+    show.includes('nosub') ? 'rating' : show.includes('unrated') ? 'played' : null,
+  )
   const [rate, setRate] = useRemembered<RateFilter>(
     'videos.works.rate',
     RATE_LABEL.map(([f]) => f),
@@ -141,11 +150,13 @@ function WorksTab({ active, recent }: { active: boolean; recent?: boolean }) {
                     ? '최근 7일 안에 새로 들어온 영상 (qBittorrent로 받았거나 새로 훑어 찾은 파일)'
                     : s === 'unplayed'
                       ? '한 번도 재생하지 않은 작품 (이 앱에서 연 것과 PotPlayer에서 바로 연 것으로 셉니다)'
-                      : s === 'nosub'
-                        ? '같은 이름 자막 파일(.srt 등)이 없는 작품 (DVD는 빼고)'
-                        : s === 'lowres'
-                          ? '가장 화질 좋은 파일도 720p 이하인 작품 (더 좋은 판으로 바꿀 후보). 영상 정보를 아직 읽지 못한 작품은 빠집니다'
-                          : undefined
+                      : s === 'unrated'
+                        ? '재생했지만 내 평점을 매기지 않은 작품 (이 앱·PotPlayer 재생 기록). 뷰어의 내 파일이나 "고르기"에서 평점을 매기면 빠집니다'
+                        : s === 'nosub'
+                          ? '같은 이름 자막 파일(.srt 등)이 없는 작품 (DVD는 빼고)'
+                          : s === 'lowres'
+                            ? '가장 화질 좋은 파일도 720p 이하인 작품 (더 좋은 판으로 바꿀 후보). 영상 정보를 아직 읽지 못한 작품은 빠집니다'
+                            : undefined
               }
             >
               {label} <em className="seg-count">{counts[s].toLocaleString()}</em>
@@ -227,6 +238,7 @@ export function VideosPage({ tab, folder, recent, record, active }: { tab: Video
     { tab: 'nocode', label: '품번 없음', count: noCode },
     { tab: 'review', label: '검수', count: reviewCount },
     { tab: 'dups', label: '중복', count: dups },
+    { tab: 'cleanup', label: '정리 후보' },
     { tab: 'length', label: '길이 검사' },
     { tab: 'recent', label: '최근 재생' },
     ...(FEATURES.subtitles ? [{ tab: 'subtitles' as const, label: '자막 전달' }] : []),
@@ -261,11 +273,13 @@ export function VideosPage({ tab, folder, recent, record, active }: { tab: Video
           <Icon name="refresh" size={15} /> 다시 훑기
         </button>
       </header>
+      <PendingTrash />
       {tab === 'works' && <WorksTab active={active} recent={recent} />}
       {tab === 'browse' && <FolderBrowser folder={folder} active={active} />}
       {tab === 'nocode' && <VideoTiles active={active} />}
       {tab === 'review' && <ReviewList active={active} record={record === 'rating' || record === 'rename' ? record : undefined} />}
       {tab === 'dups' && <DupList active={active} recordsOnly={record === 'dedupe'} />}
+      {tab === 'cleanup' && <Cleanup active={active} />}
       {tab === 'length' && <LengthCheck active={active} />}
       {tab === 'recent' && <RecentPlays active={active} />}
       {FEATURES.subtitles && tab === 'subtitles' && <SubtitleHistory active={active} />}

@@ -181,7 +181,7 @@ describe('화면 주소: 보관함·추천·설정', () => {
 
 describe('화면 주소: 내 영상', () => {
   it('탭마다 다시 읽고, folder 열쇠는 늘 있다 (없으면 undefined)', () => {
-    for (const tab of ['works', 'browse', 'nocode', 'review', 'dups', 'length', 'recent', 'stats', 'folders', 'undo', 'pick'] as const) {
+    for (const tab of ['works', 'browse', 'nocode', 'review', 'dups', 'cleanup', 'length', 'recent', 'stats', 'folders', 'undo', 'pick'] as const) {
       expect(routeToHash({ name: 'videos', tab })).toBe(`#/videos?tab=${tab}`)
       const back = hashToRoute(routeToHash({ name: 'videos', tab }))
       expect(back).toStrictEqual({ name: 'videos', tab, folder: undefined })

@@ -34,6 +34,7 @@ export function TasteScorePanel({ workId }: { workId: number }) {
     settings.tasteBoosted,
     settings.tasteBoostFactors,
     settings.torrentTaste,
+    settings.trashedTaste,
     torrents.folder,
     torrents.scannedAt,
   ])
@@ -83,7 +84,8 @@ export function TasteScorePanel({ workId }: { workId: number }) {
                 </table>
               )}
               <p className="muted small">
-                현재 평점·재생·즐겨찾기{settings.torrentTaste ? '·받은 토렌트' : ''}와 취향 조정으로 계산합니다. 추천 목록은 같은 이유가 반복되면 순서를 조정합니다.
+                현재 평점·재생·즐겨찾기{settings.torrentTaste ? '·받은 토렌트' : ''}와 취향 조정으로 계산합니다
+                {settings.trashedTaste ? ' (보고 평점 없이 버린 작품의 배우·시리즈는 조금 깎음)' : ''}. 추천 목록은 같은 이유가 반복되면 순서를 조정합니다.
               </p>
             </>
           ))}

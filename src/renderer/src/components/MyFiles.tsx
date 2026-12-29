@@ -8,6 +8,7 @@ import { formatBytes } from '../util'
 import { playbackInfo, workPlayback, dirOf, folderKey, formatDuration, needsSubtitle, placeOf, resLabel, useVideos } from '../videos'
 import { Icon } from './Icon'
 import { openMove } from './MoveDialog'
+import { PendingTrashTag } from './PendingTrash'
 import { Rating } from './Rating'
 import { PlayHistory } from './PlayHistory'
 
@@ -74,6 +75,7 @@ export function MyFiles({ code }: { code: string }) {
                   .filter(Boolean)
                   .map((s) => ` · ${s}`)
                   .join('')}
+                <PendingTrashTag id={f.id} />
               </div>
               <div className="mf-btns">
                 {f.dvd ? <Rating value={fileRating(f)} /> : <Rating value={fileRating(f)} busy={ratingBusy.has(f.id)} onSet={online ? (n) => void rate([f], n) : undefined} />}

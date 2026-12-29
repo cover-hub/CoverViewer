@@ -382,6 +382,7 @@ const blankState = (over: Partial<VideoState> = {}): VideoState => ({
   moveLeftovers: [],
   moveStranded: [],
   ratingQueue: [],
+  trashQueue: [],
   ...over,
 })
 /** 목록의 파일 하나 (기본: 이름으로 찾은 SSIS-001, 8바이트) */

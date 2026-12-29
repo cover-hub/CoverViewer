@@ -198,6 +198,10 @@ export class VideoScanner {
         const results = all.filter((r) => store.gen(r.id) === gens.get(r.id))
         for (const r of all) if (!results.includes(r)) this.queued.add(r.id)
         if (!results.length) continue
+        // 폴더를 모두 읽었다. 정보를 못 읽은 파일이 있어도 된다: 손상된 파일 하나가 늘 실패해도 폴더 전체를 자꾸 다시 훑거나
+        // 옮긴 파일의 품번 잇기가 멈추지 않게. 못 읽은 파일은 아래의 지난 항목(retained)과 unread로 지킨다
+        const listed = results.filter((r) => r.ok && !r.failedDirs?.length)
+        const unread = new Set(results.flatMap((r) => (r.failedFiles ?? []).map((rel) => fileKey(r.id, rel))))
         const now = Date.now()
         // 처음 본 파일 표시 (폴더를 처음 훑을 때·옮기거나 복사한 파일은 새것으로 치지 않는다)
         const prev = store.index.get()
@@ -207,7 +211,8 @@ export class VideoScanner {
           for (const r of results) {
             if (!r.ok) continue
             const failed = (r.failedDirs ?? []).map((dir) => dir.toLowerCase() + path.sep)
-            const retained = (prev[r.id] ?? []).filter((file) => failed.some((dir) => file.rel.toLowerCase().startsWith(dir)))
+            const failedFiles = new Set((r.failedFiles ?? []).map((rel) => rel.toLowerCase()))
+            const retained = (prev[r.id] ?? []).filter((file) => failedFiles.has(file.rel.toLowerCase()) || failed.some((dir) => file.rel.toLowerCase().startsWith(dir)))
             const foundIds = new Set(r.files.map((file) => file.id))
             const files = r.files.concat(retained.filter((file) => !foundIds.has(file.id)))
             const stamped = stampFirstSeen(prev, r.id, files, now)
@@ -220,10 +225,10 @@ export class VideoScanner {
           ...s,
           roots: s.roots.map((root) => {
             const r = results.find((x) => x.id === root.id)
-            return r ? { ...root, lastScan: r.ok && !r.error ? now : root.lastScan, error: r.error } : root
+            return r ? { ...root, lastScan: listed.includes(r) ? now : root.lastScan, error: r.error } : root
           }),
         }))
-        this.carryMoved(new Set(results.filter((r) => r.ok && !r.error).map((r) => r.id)))
+        this.carryMoved(new Set(listed.map((r) => r.id)), unread)
         const files = results.reduce((a, r) => a + r.files.length, 0)
         const secs = Math.max(...results.map((r) => r.ms)) / 1000
         this.message = `영상 ${files.toLocaleString()}개를 훑었습니다 (${secs.toFixed(1)}초)`
@@ -248,16 +253,16 @@ export class VideoScanner {
 
   /**
    * 훑은 뒤: 경로가 사라진 "정한 품번"을 이름·크기가 같은 새 파일로 옮기고 (파일을 옮긴 경우),
-   * 바꾼 이름이 사라진 이름 바꾸기 기록은 "옮겨짐"으로 표시한다.
+   * 바꾼 이름이 사라진 이름 바꾸기 기록은 "옮겨짐"으로 표시한다. unread: 있는데 정보를 못 읽은 파일의 열쇠 (사라진 것이 아니다)
    */
-  private carryMoved(scanned: Set<string>): void {
+  private carryMoved(scanned: Set<string>, unread: ReadonlySet<string>): void {
     if (!scanned.size) return
     const { store } = this.deps
     const index = store.index.get()
     const all = Object.values(index).flat()
     const s = store.state.get()
-    const { assigned, moved } = carryAssigned(s.assigned, scanned, all)
-    const renames = markMovedRenames(s.renames, scanned, all)
+    const { assigned, moved } = carryAssigned(s.assigned, scanned, all, unread)
+    const renames = markMovedRenames(s.renames, scanned, all, unread)
     if (assigned !== s.assigned || renames !== s.renames) store.state.update((x) => ({ ...x, assigned, renames }))
     if (!moved.length) return
     const reader = openCatalogReader(this.deps.catalog)

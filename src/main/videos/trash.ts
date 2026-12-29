@@ -19,7 +19,9 @@ import { MAX_TRASH, type TrashRequest, type TrashResult, type VideoFile } from '
 import type { VideoCtx } from './context'
 import { assertNotOpen, companions, differsFromRecord, retry } from './fileOps'
 import { isInside, saveChecker, type QbitPaths } from './qbit'
+import { assertRatingLocation, ratingIdentity, sameRatingIdentity, type RatingIdentity } from './ratingIdentity'
 import { renameError } from './rename'
+import { rememberTrashed } from './trashed'
 
 /** 휴지통으로 보내는 함수 (앱은 shell.trashItem, 시험은 가짜) */
 export type TrashItem = (file: string) => Promise<void>
@@ -30,6 +32,15 @@ export interface TrashEnv {
   volume: (p: string) => number | null
   /** data\logs\videos.log에 한 줄 */
   log: (line: string) => void
+}
+
+export interface TrashOptions {
+  /** 예약 재시도: 예약한 파일·폴더 그대로인지 실행 직전에 한 번 더 확인한다 */
+  expected?: RatingIdentity
+  /** 다른 프로그램이 쓰고 있어(EBUSY) 지금 못 보낸 파일을 예약한다 */
+  busy?: (identity: RatingIdentity) => void
+  /** 파일마다 휴지통에 넣기(또는 예약하기) 바로 전에 묻는다. 까닭을 돌려주면(앱을 닫는 중·취소함·그새 다시 재생함) 그 파일에 손대지 않는다 */
+  stop?: (id: string) => string | null
 }
 
 let busy = false
@@ -50,7 +61,7 @@ export function trashRequestFrom(raw: unknown): TrashRequest {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   const list = Array.isArray(r.ids) ? r.ids : []
   if (list.length > MAX_TRASH) throw new Error(`한 번에 ${MAX_TRASH.toLocaleString()}개까지 휴지통으로 보낼 수 있습니다`)
-  return { ids: list.map(String).filter((id) => FILE_ID.test(id)), torrentOk: r.torrentOk === true }
+  return { ids: list.map(String).filter((id) => FILE_ID.test(id)), torrentOk: r.torrentOk === true, ...(r.queue === true ? { queue: true } : {}) }
 }
 
 interface Target {
@@ -86,6 +97,16 @@ function changedReason(ctx: VideoCtx, t: Target, env: TrashEnv): string | null {
   }
   if (!st.isFile() || differsFromRecord(st, t.file.size, t.file.mtime)) return '파일이 바뀌었습니다 (다시 훑은 뒤 하세요)'
   return null
+}
+
+/** 파일이 있는데 다른 프로그램이 쓰고 있는지 */
+function openElsewhere(abs: string): boolean {
+  try {
+    assertNotOpen(abs)
+    return false
+  } catch (e) {
+    return (e as NodeJS.ErrnoException)?.code === 'EBUSY'
+  }
 }
 
 /** 보낼 수 있는지 본다. 안 되면 그 까닭 (파일에는 손대지 않는다) */
@@ -127,7 +148,7 @@ function twinVideos(abs: string): string[] {
  * 고른 파일을 같은 이름 자막과 함께 윈도우 휴지통으로 보낸다. 못 보낸 파일은 그대로 두고 까닭을 돌려준다.
  * 끝나면 목록에서 빼고 영상 정보·썸네일 기록을 지운 뒤 그 영상 폴더를 다시 훑는다.
  */
-export async function trashFiles(ctx: VideoCtx, req: TrashRequest, trashItem: TrashItem, env: TrashEnv): Promise<TrashResult> {
+export async function trashFiles(ctx: VideoCtx, req: TrashRequest, trashItem: TrashItem, env: TrashEnv, options: TrashOptions = {}): Promise<TrashResult> {
   if (busy) throw new Error('다른 파일을 휴지통으로 보내는 중입니다')
   busy = true
   const result: TrashResult = { trashed: 0, subs: 0, failed: [], warnings: [] }
@@ -160,6 +181,22 @@ export async function trashFiles(ctx: VideoCtx, req: TrashRequest, trashItem: Tr
       }
     }
 
+    /** 다른 프로그램이 쓰는 파일을 예약으로 넘긴다. 예약하지 않는 보내기면 false */
+    const reserve = (t: Target): boolean => {
+      if (!options.busy) return false
+      try {
+        const why = options.stop?.(t.file.id)
+        if (why) throw new Error(why)
+        const identity = ratingIdentity(t.file, ctx.store.root(t.rootId), t.abs)
+        if (options.expected && !sameRatingIdentity(options.expected, identity)) throw new Error('예약한 뒤 파일이나 영상 폴더가 바뀌었습니다')
+        options.busy(identity)
+        result.queued = (result.queued ?? 0) + 1
+      } catch (e) {
+        result.failed.push({ name: t.file.name, reason: e instanceof Error ? e.message : String(e) })
+      }
+      return true
+    }
+
     for (const t of todo) {
       const subs = companions(t.abs)
       const twins = twinVideos(t.abs)
@@ -167,6 +204,7 @@ export async function trashFiles(ctx: VideoCtx, req: TrashRequest, trashItem: Tr
       try {
         await retry(() => assertNotOpen(t.abs), 3)
       } catch (e) {
+        if ((e as NodeJS.ErrnoException)?.code === 'EBUSY' && reserve(t)) continue
         result.failed.push({ name: t.file.name, reason: renameError(e) })
         continue
       }
@@ -176,9 +214,26 @@ export async function trashFiles(ctx: VideoCtx, req: TrashRequest, trashItem: Tr
         result.failed.push({ name: t.file.name, reason: changed })
         continue
       }
+      if (options.expected) {
+        try {
+          assertRatingLocation(t.file.rel, t.abs)
+          const now = ratingIdentity(t.file, ctx.store.root(t.rootId), t.abs)
+          if (!sameRatingIdentity(options.expected, now)) throw new Error('예약한 뒤 파일이나 영상 폴더가 바뀌었습니다')
+        } catch (e) {
+          result.failed.push({ name: t.file.name, reason: e instanceof Error ? e.message : String(e) })
+          continue
+        }
+      }
+      const why = options.stop?.(t.file.id)
+      if (why) {
+        result.failed.push({ name: t.file.name, reason: why })
+        continue
+      }
       try {
         await trashItem(t.abs)
       } catch (e) {
+        // 확인한 바로 뒤에 다른 프로그램이 열어 실패했으면 예약으로 돌린다
+        if (options.busy && openElsewhere(t.abs) && reserve(t)) continue
         // Electron 44의 trashItem은 휴지통에 넣지 못하면 지우지 않고 실패로 돌려준다 (휴지통보다 큰 파일·휴지통이 없는 드라이브)
         const left = fs.existsSync(t.abs)
         result.failed.push({
@@ -237,7 +292,7 @@ export async function trashFiles(ctx: VideoCtx, req: TrashRequest, trashItem: Tr
 }
 
 /**
- * 목록·기록 맞추기 (다시 훑기 전에): 휴지통으로 간 파일을 목록에서 빼고 영상 정보·썸네일 기록을 지운다 (같은 번호를 새 파일이 이어받을 수 있다).
+ * 목록·기록 맞추기 (다시 훑기 전에): 휴지통으로 간 파일을 목록에서 빼고 버린 작품으로 기억한 뒤(trashed.ts) 영상 정보·썸네일 기록을 지운다 (같은 번호를 새 파일이 이어받을 수 있다).
  * 하나가 실패해도(썸네일 jpg를 다른 프로그램이 잡고 있음 등) 나머지는 하고 경고로 남긴다. 목록을 고치기 전에 store.touch (그동안 읽은 훑기 결과는 버린다)
  */
 function settle(ctx: VideoCtx, roots: Set<string>, gone: VideoFile[], warn: (what: string, e: unknown) => void): void {
@@ -253,6 +308,11 @@ function settle(ctx: VideoCtx, roots: Set<string>, gone: VideoFile[], warn: (wha
     })
   } catch (e) {
     warn('휴지통으로 보낸 파일을 목록에서 바로 빼지 못했습니다 (다시 훑으면 맞춰집니다)', e)
+  }
+  try {
+    rememberTrashed(ctx.store, gone)
+  } catch (e) {
+    warn('버린 작품으로 기억하지 못했습니다 (추천에 다시 나올 수 있습니다)', e)
   }
   let failed = 0
   let first: unknown = null

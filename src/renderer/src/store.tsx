@@ -14,7 +14,7 @@ import type {
   TranslateStatus,
   WorkSummary,
 } from '@shared/types'
-import { linkedPush, openBack, openForward, type OpenNav } from './navHistory'
+import { linkedPush, openBack, openForward, relocateViewers, viewerCodes, type OpenNav } from './navHistory'
 import { errMsg } from './util'
 import { snapshotStore, type SnapshotStore } from './snapshotStore'
 import { useSnapshot } from './useSnapshot'
@@ -70,6 +70,8 @@ interface AppState {
   viewerBack(): void
   /** 뒤로 가기로 떠난 작품으로 (뒤로 가기로 닫았으면 다시 연다) */
   viewerForward(): void
+  /** 작품 데이터가 바뀌었다: 뷰어의 작품 번호를 품번으로 다시 찾는다 (실패하면 예외) */
+  relocateViewer(): Promise<void>
   /** 뒤로 가기로 닫은 뷰어가 있어 앞으로 가기로 다시 열 수 있다 */
   viewerReopenable: boolean
   /** 화면을 옮겼다: 뒤로 가기로 닫은 뷰어는 더 다시 열지 않는다 */
@@ -93,7 +95,7 @@ interface AppState {
   setFollow(kind: FollowKind, id: number, name: string, on: boolean): Promise<void>
 }
 
-type ViewerActions = Pick<AppState, 'openViewer' | 'mergeViewerPage' | 'setViewerIndex' | 'viewerBack' | 'viewerForward' | 'forgetClosedViewer' | 'closeViewer'>
+type ViewerActions = Pick<AppState, 'openViewer' | 'mergeViewerPage' | 'setViewerIndex' | 'viewerBack' | 'viewerForward' | 'forgetClosedViewer' | 'closeViewer' | 'relocateViewer'>
 type ViewerValue = Pick<AppState, 'viewer' | 'viewerReopenable'>
 type BaseAppState = Omit<AppState, keyof ViewerActions | keyof ViewerValue | 'toasts' | 'koTitles' | 'translate'>
 
@@ -151,6 +153,8 @@ export function AppProvider({ initialSettings, children }: { initialSettings: Se
   const viewer = viewerNav.open
   const viewerRef = useRef(viewer)
   viewerRef.current = viewer
+  const viewerNavRef = useRef(viewerNav)
+  viewerNavRef.current = viewerNav
   const followedViewerPage = useRef(false)
   const [clipCodes, setClipCodes] = useState<string[] | null>(null)
   const [names, setNames] = useState<Map<string, string>>(new Map())
@@ -348,6 +352,24 @@ export function AppProvider({ initialSettings, children }: { initialSettings: Se
     reflectViewerPage()
     setViewerNav({ open: null, closed: null })
   }, [reflectViewerPage])
+  const relocateViewer = useCallback(async () => {
+    const codes = viewerCodes(viewerNavRef.current)
+    if (!codes.length) return
+    const found = new Map<string, WorkSummary>()
+    for (let i = 0; i < codes.length; i += 2000) for (const w of await api.byCodes(codes.slice(i, i + 2000))) found.set(w.code, w)
+    const asked = new Set(codes)
+    setViewerNav((n) => relocateViewers(n, asked, found))
+  }, [])
+  // 작품 데이터를 새로 넣으면 작품 번호가 바뀐다: 열린 뷰어가 다른 작품의 정보·표지를 보이거나 그 제목을 보관함에 저장하지 않게 다시 찾는다.
+  // 상태가 오기 전의 짧은 틈과 여기서 못 찾은 것은 useViewerDetail이 품번이 다른 정보를 버리고 다시 부른다
+  const importedAt = catalog?.ready ? catalog.importedAt : null
+  const lastImport = useRef(importedAt)
+  useEffect(() => {
+    if (importedAt === null) return
+    const before = lastImport.current
+    lastImport.current = importedAt
+    if (before !== null && before !== importedAt) relocateViewer().catch(() => {})
+  }, [importedAt, relocateViewer])
   const viewerReopenable = !viewer && !!viewerNav.closed
   const closeClip = useCallback(() => setClipCodes(null), [])
 
@@ -404,8 +426,8 @@ export function AppProvider({ initialSettings, children }: { initialSettings: Se
   )
   const viewerValue = useMemo(() => ({ viewer, viewerReopenable }), [viewer, viewerReopenable])
   const viewerActions = useMemo(
-    () => ({ openViewer, mergeViewerPage, setViewerIndex, viewerBack, viewerForward, forgetClosedViewer, closeViewer }),
-    [openViewer, mergeViewerPage, setViewerIndex, viewerBack, viewerForward, forgetClosedViewer, closeViewer],
+    () => ({ openViewer, mergeViewerPage, setViewerIndex, viewerBack, viewerForward, forgetClosedViewer, closeViewer, relocateViewer }),
+    [openViewer, mergeViewerPage, setViewerIndex, viewerBack, viewerForward, forgetClosedViewer, closeViewer, relocateViewer],
   )
   return (
     <Ctx.Provider value={value}>

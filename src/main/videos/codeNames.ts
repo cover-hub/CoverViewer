@@ -30,7 +30,7 @@ import {
   type VideoFile,
 } from '@shared/videoTypes'
 import { openCatalogReader, type CatalogLookup } from './catalogReader'
-import { codeName, midMark, nameParts, otherCodes, sameCodeAgain } from './codeName'
+import { codeName, midMark, nameParts, otherCodes, sameCodeAgain } from '@shared/codeName'
 import type { VideoCtx } from './context'
 import { renamedSignatures } from './carry'
 import { assertNotOpen, differsFromRecord, retry, sameInode } from './fileOps'

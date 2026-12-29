@@ -462,10 +462,7 @@ export class TranslateService {
     this.ownedPaused = true
     this.urgent = []
     this.visible = []
-    this.stopEpoch++
-    this.cancelIdle()
-    this.server?.stop()
-    this.server = null
+    this.dropServer()
     this.failWaiters('번역 서버를 껐습니다')
     this.cancelSearch()
     this.changed()
@@ -514,12 +511,7 @@ export class TranslateService {
 
   /** 쉬는 동안: 서버를 끄고(진행 중이던 화면 요청은 다시 넣는다), 잠시 뒤 다시 본다 */
   private applyHold(): void {
-    this.cancelIdle()
-    if (this.server) {
-      this.stopEpoch++
-      this.server.stop()
-      this.server = null
-    }
+    this.dropServer()
     this.failWaiters(HOLD_MESSAGE)
     this.cancelSearch()
     this.message = HOLD_MESSAGE
@@ -561,7 +553,7 @@ export class TranslateService {
       this.visible = []
       this.owned = []
       this.resetFollowed()
-      this.server?.stop()
+      this.dropServer()
       this.changed()
       return
     }
@@ -583,6 +575,17 @@ export class TranslateService {
   private hasWork(): boolean {
     const s = this.deps.settings()
     return !!(this.searchQueue.length || this.urgent.length || this.visible.length || (s.translateOwned && !this.ownedPaused && this.owned.length) || this.followedOpen(s))
+  }
+
+  /**
+   * 서버를 일부러 끈다 (지금 끄기·자막 만들기·번역 끔·오래 쉼). 켜는 중이었거나 번역 중이던 것은 곧 실패로 끝나지만
+   * 고장이 아니므로 세지 않는다 (startServer·run이 server·stopEpoch로 가린다). 다음에 쓸 때는 새로 띄운다.
+   */
+  private dropServer(): void {
+    this.cancelIdle()
+    this.stopEpoch++
+    this.server?.stop()
+    this.server = null
   }
 
   private ensureServer(slots: number): ModelServer {
@@ -635,12 +638,14 @@ export class TranslateService {
 
   /**
    * 서버를 켠다. 뜨면 일을 나누고, 뜨지 않으면(그래픽 메모리 부족 등) 다시 시도할 때까지 멈춘다.
+   * 켜는 중에 일부러 껐거나 동시 번역 수를 바꿔 다른 서버로 갈아 끼웠으면 실패가 아니다 (멈추지 않는다).
    * failWaiters: 그때 "다시 번역"을 기다리는 화면에도 실패를 알린다.
    */
   private startServer(server: ModelServer, failWaiters: boolean): void {
     server.start().then(
       () => this.pump(),
       (e) => {
+        if (server !== this.server) return
         this.halted = true
         this.message = `번역 서버를 켜지 못했습니다: ${errText(e)}`
         if (failWaiters) this.failWaiters(this.message)
@@ -664,7 +669,7 @@ export class TranslateService {
     this.idleTimer = setTimeout(() => {
       this.idleTimer = null
       if (!this.active && !this.hasWork()) {
-        this.server?.stop()
+        this.dropServer()
         this.changed()
       }
     }, min * 60_000)
@@ -726,6 +731,8 @@ export class TranslateService {
       }
       // 서버 문제는 작품 탓이 아니므로 다시 넣는다.
       this.requeue(task)
+      // 동시 번역 수를 바꿔 서버를 새로 띄우는 중이면 실패로 세지 않는다 (한꺼번에 여럿 끊겨 바로 멈춘다)
+      if (server !== this.server) return
       this.failStreak++
       this.message = errText(e)
       if (this.failStreak >= 5) {

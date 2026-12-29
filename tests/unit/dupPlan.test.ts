@@ -330,6 +330,32 @@ describe('정리 확인 창의 글', () => {
     expect(text({})).toBe(head.join('\n'))
   })
 
+  it('길이가 2초 넘게 다르면 두 길이를 나란히 알린다 (남길 파일이 더 짧으면 본편을 버리는지 묻는다)', () => {
+    const withLength = (a: number | null, b: number | null, sizes: [number, number] = [GB, GB]) => {
+      const k = file('ad.mp4', { root: 'e1', dir: 'x', size: sizes[0], duration: a })
+      const o = file('SSIS-001.mp4', { root: 'e1', dir: 'x', size: sizes[1], duration: b })
+      const grp = group([k, o])
+      return dedupeConfirmText(grp, makePlan(grp, choice({ keep: k.id, place: k.id }), roots)!)
+        .split('\n')
+        .filter((l) => l.startsWith('주의'))
+    }
+    expect(withLength(11, 7300)).toEqual([
+      '주의: 남길 파일이 더 짧습니다 (남길 파일 0:11 ↔ 휴지통으로 2:01:40). 광고·예고편이나 잘린 파일을 남기고 본편을 버리는 것은 아닌지 재생해 확인하세요.',
+    ])
+    expect(withLength(7300, 11)).toEqual(['주의: 길이가 다릅니다 (남길 파일 2:01:40 ↔ 휴지통으로 0:11). 같은 영상인지 한 번 더 보세요.'])
+    expect(withLength(7300, 7302)).toEqual([])
+    // 길이를 모르면 크기로 본다
+    const UNKNOWN = '주의: 길이를 모르는 파일이 있고 크기가 크게 다릅니다. 광고·예고편이나 잘린 파일을 남기는 것은 아닌지 재생해 확인하세요.'
+    expect(withLength(11, null, [2e6, 5 * GB])).toEqual([UNKNOWN])
+    expect(withLength(null, null, [2e6, 5 * GB])).toEqual([UNKNOWN])
+    // 한쪽 길이만 알고 크기가 다르면 견주지 못했다고 알린다 (정보를 먼저 읽은 잘린 파일이 기본값일 수 있다)
+    const UNREAD = '주의: 길이를 아직 모르는 파일이 있어 견주지 못했습니다. 잘린 파일을 남기는 것은 아닌지 재생해 확인하세요.'
+    expect(withLength(1200, null, [GB, 5 * GB])).toEqual([UNREAD])
+    expect(withLength(null, 7300, [GB, 5 * GB])).toEqual([UNREAD])
+    expect(withLength(1200, null)).toEqual([])
+    expect(withLength(null, null, [GB, 5 * GB])).toEqual([])
+  })
+
   /** keep을 place 자리에 두는 확인 글 */
   const moveText = (k: VideoFile, place: VideoFile, c: Partial<DupChoice> = {}) => {
     const grp = group([k, place])
@@ -458,5 +484,15 @@ describe('정리할 수 없는 까닭', () => {
     expect(reason({ nocode: 'same', code: '', noDefault: true }, [a, b], null)).toBe(
       '이름이 연번입니다 (1편·2편일 수 있음). 장면을 비교해 남길 파일을 고르거나 중복 아님으로 두세요',
     )
+    const LENGTH = '짧은 쪽이 광고·예고편이거나 잘린 파일일 수 있으니 재생해 보고 남길 파일을 고르세요'
+    const ad = file('ad.mp4', { root: 'e1', size: 2e6, duration: 11 })
+    const main = file('SSIS-001.mp4', { root: 'e1', size: 5 * GB, duration: 7300 })
+    expect(reason({}, [ad, main], null)).toBe(`길이가 크게 다릅니다 (0:11 ↔ 2:01:40). ${LENGTH}`)
+    expect(reason({ editions: true }, [ad, main], null)).toBe(`판과 길이가 크게 다릅니다 (0:11 ↔ 2:01:40). ${LENGTH}`)
+    expect(reason({}, [ad, { ...main, duration: null }], null)).toBe(`길이가 크게 다릅니다 (길이를 아직 모르지만 크기가 크게 다름). ${LENGTH}`)
+    // 본편끼리는 길이가 비슷하고 길이를 모르는 작은 파일 때문에 걸렸으면 그 길이를 크게 다르다고 적지 않는다
+    expect(reason({}, [main, { ...main, duration: 7301 }, { ...ad, duration: null }], null)).toBe(`길이가 크게 다릅니다 (길이를 아직 모르지만 크기가 크게 다름). ${LENGTH}`)
+    // 직접 고르면 정리할 수 있다
+    expect(reason({}, [ad, main], main)).toBeNull()
   })
 })

@@ -6,6 +6,7 @@
 //   2. 검사: 되살릴 파일이 백업에 있고 JSON으로 읽히는지 (깨진 백업으로 바꾸면 기본값으로 시작해 버린다).
 //   3. 옆 보관: 지금 파일을 backup\before-restore\시각에 복사하고 크기까지 확인한다. 실패하면 아무것도 바꾸지 않는다.
 //   4. 준비: 백업 파일을 제자리 옆 임시 이름으로 복사하고 디스크에 내린다(fsync). 하나라도 실패하면 임시 파일만 지우고 그만둔다.
+//      내 영상 기록의 휴지통 예약(trashQueue)은 비운다 (옛 예약이 되살아나 파일을 휴지통으로 보내지 않게).
 //   5. 바꿔 넣기: 임시 이름 → 제자리 (이름 바꾸기). 도중에 실패하면 이미 바꾼 파일을 옆 보관에서 되돌린다.
 // 예약은 결과와 상관없이 한 번만 적용하고 지운다 (켤 때마다 다시 시도하지 않는다). 결과는 app.log와 켤 때 알림으로 알린다.
 // 적용 도중 앱이 꺼지면(정전) 예약이 남아 다음에 켤 때 남은 임시 파일을 지우고 다시 적용한다. 바꿔 넣기를 시작하기 전에 예약 파일에 그 단계와 처음 보관한 폴더를
@@ -362,6 +363,21 @@ const sizeOf = (file: string): number | null => {
   }
 }
 
+/**
+ * 되살릴 내 영상 기록에서 휴지통 예약을 비운다. 그 백업을 만든 뒤에 취소하거나 마친 예약이 되살아나 파일이 휴지통으로 가지 않게 (평점 예약은 이름만 바꾸므로 둔다).
+ */
+function dropTrashQueue(file: string): void {
+  const state = readJson(file) as { trashQueue?: unknown } | null | undefined
+  if (!state || typeof state !== 'object' || !Array.isArray(state.trashQueue) || !state.trashQueue.length) return
+  const fd = fs.openSync(file, 'w')
+  try {
+    fs.writeFileSync(fd, JSON.stringify({ ...state, trashQueue: [] }))
+    fs.fsyncSync(fd)
+  } finally {
+    fs.closeSync(fd)
+  }
+}
+
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /**
@@ -574,6 +590,7 @@ function applyRequest(dataDir: string, req: StoredRequest, now: Date, fsx: Resto
     for (const f of files) {
       fsx.copy(path.join(src, f), staged(f))
       if (sizeOf(staged(f)) !== sizeOf(path.join(src, f))) throw new Error(`복사한 파일의 크기가 다릅니다: ${f}`)
+      if (f === DATA.videos) dropTrashQueue(staged(f))
     }
   } catch (e) {
     if (resume) return failSwap(e, files)

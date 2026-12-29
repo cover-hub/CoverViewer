@@ -86,6 +86,25 @@ describe('다른 프로그램이 놓으면 바꾸는 평점', () => {
     expect(fs.existsSync(path.join(t.lib, '접두-clipㅁ.ko.srt'))).toBe(true)
   })
 
+  it('오래 기다려도 기다림은 처음 한 번만 남기고, 그 뒤의 첫 저장 실패는 바로 알린다', async () => {
+    const t = await fixture()
+    const release = holdOpen(t.abs)
+    t.svc.setRating([t.file.id], 2)
+    for (let i = 0; i < 60; i++) tick()
+    expect(t.reports.filter((x) => x.message.includes('재시도'))).toHaveLength(1)
+    release()
+    const real = JsonStore.prototype.flush
+    const flush = vi.spyOn(JsonStore.prototype, 'flush').mockImplementation(function (this: JsonStore<unknown>) {
+      return this.path === t.stateFile ? false : real.call(this)
+    })
+    tick()
+    expect(t.reports.filter((x) => x.message.includes('예약 정리를 저장하지 못했습니다'))).toHaveLength(1)
+    flush.mockRestore()
+    tick()
+    t.svc.flush()
+    expect(t.saved().ratingQueue).toEqual([])
+  })
+
   it('종료는 즉시 자동 재시도를 멈추고 미완료 알림을 남기며, 다음 실행은 저장한 예약을 잇는다', async () => {
     const t = await fixture()
     const release = holdOpen(t.abs)
@@ -288,6 +307,86 @@ describe('다른 프로그램이 놓으면 바꾸는 평점', () => {
     tick()
     expect(t.svc.listing().files[0].name).toBe('clipㅁㅁ.mp4')
     expect(t.saved().ratingQueue).toEqual([])
+  })
+
+  it('드라이브를 막 뽑아 목록에는 아직 연결된 것으로 보여도 예약을 남기고, 다시 꽂으면 이어 간다', async () => {
+    const t = await fixture()
+    const release = holdOpen(t.abs)
+    t.svc.setRating([t.file.id], 2)
+    release()
+    // 드라이브 확인(15초마다)이 돌기 전: 목록의 지금 경로는 그대로인데 폴더가 없다
+    fs.renameSync(t.lib, `${t.lib}-gone`)
+    for (let i = 0; i < 3; i++) tick()
+    expect(t.saved().ratingQueue).toHaveLength(1)
+    expect(t.reports.some((x) => x.message.includes('포기'))).toBe(false)
+    fs.renameSync(`${t.lib}-gone`, t.lib)
+    tick()
+    expect(fs.readdirSync(t.lib)).toEqual(['clipㅁㅁ.mp4'])
+    expect(t.saved().ratingQueue).toEqual([])
+  })
+
+  it('이름을 바꾸는 순간 드라이브가 빠져 실패해도 예약을 남긴다', async () => {
+    const t = await fixture()
+    const release = holdOpen(t.abs)
+    t.svc.setRating([t.file.id], 2)
+    release()
+    const real = fs.readdirSync
+    const read = vi.spyOn(fs, 'readdirSync').mockImplementation((...args: Parameters<typeof fs.readdirSync>) => {
+      if (String(args[0]) === t.lib && fs.existsSync(t.lib)) fs.renameSync(t.lib, `${t.lib}-gone`)
+      return real(...args)
+    })
+    tick()
+    expect(read).toHaveBeenCalled()
+    read.mockRestore()
+    expect(t.saved().ratingQueue).toHaveLength(1)
+    fs.renameSync(`${t.lib}-gone`, t.lib)
+    tick()
+    expect(fs.readdirSync(t.lib)).toEqual(['clipㅁㅁ.mp4'])
+    expect(t.saved().ratingQueue).toEqual([])
+  })
+
+  it('파일을 확인하는 순간 드라이브가 빠져 없는 파일로 보여도 예약을 남긴다', async () => {
+    const t = await fixture()
+    const release = holdOpen(t.abs)
+    t.svc.setRating([t.file.id], 2)
+    release()
+    const real = fs.lstatSync
+    const stat = vi.spyOn(fs, 'lstatSync').mockImplementation(((p: fs.PathLike, o?: fs.StatSyncOptions) => {
+      if (String(p) === t.abs && fs.existsSync(t.lib)) fs.renameSync(t.lib, `${t.lib}-gone`)
+      return real(p, o)
+    }) as typeof fs.lstatSync)
+    tick()
+    stat.mockRestore()
+    expect(fs.existsSync(t.lib)).toBe(false)
+    expect(t.saved().ratingQueue).toHaveLength(1)
+    fs.renameSync(`${t.lib}-gone`, t.lib)
+    tick()
+    expect(fs.readdirSync(t.lib)).toEqual(['clipㅁㅁ.mp4'])
+  })
+
+  it('잠깐의 접근 실패(EPERM)는 기다리고, 같은 자리에 다른 드라이브가 오면 손대지 않고 기다린다', async () => {
+    const t = await fixture()
+    const release = holdOpen(t.abs)
+    t.svc.setRating([t.file.id], 2)
+    release()
+    const real = fs.lstatSync
+    const stat = vi.spyOn(fs, 'lstatSync').mockImplementation(((p: fs.PathLike, o?: fs.StatSyncOptions) => {
+      if (String(p) === t.lib) throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' })
+      return real(p, o)
+    }) as typeof fs.lstatSync)
+    tick()
+    stat.mockRestore()
+    expect(t.saved().ratingQueue).toHaveLength(1)
+    const store = (t.svc as unknown as { store: VideoStore }).store
+    const volume = store.state.get().roots[0].volume!
+    const env = vi.spyOn(t.svc as unknown as { moveEnv(): { fs: { volume(dir: string): number | null } } }, 'moveEnv').mockReturnValue({ fs: { volume: () => volume + 1 } })
+    tick()
+    expect(env).toHaveBeenCalled()
+    env.mockRestore()
+    expect(t.saved().ratingQueue).toHaveLength(1)
+    expect(t.reports.some((x) => x.message.includes('포기'))).toBe(false)
+    tick()
+    expect(fs.readdirSync(t.lib)).toEqual(['clipㅁㅁ.mp4'])
   })
 
   it('파일 번호를 확인할 수 없으면 자동 평점을 예약하지 않는다', async () => {

@@ -1,13 +1,14 @@
 // 앱 시작: 데이터 폴더를 정하고, 기록·서비스를 만들고, IPC 처리기(src/main/ipc)를 걸고, 창을 띄운다.
 import fs from 'node:fs'
 import path from 'node:path'
-import { app, dialog, globalShortcut, net, session, type BrowserWindow } from 'electron'
+import { app, dialog, globalShortcut, net, session, shell, type BrowserWindow } from 'electron'
 import type { Api } from '@shared/api'
 import { IPC } from '@shared/ipc'
 import type { VideosApi } from '@shared/videoApi'
 import { appLogFile, logError, setAppLogDir } from './appLog'
 import { dailyBackup } from './backup'
 import createCatalogWorker from './catalog/worker?nodeWorker'
+import { jpToday } from './catalog/query/sql'
 import { CatalogService } from './catalog/service'
 import { ClipboardWatch } from './clipboardWatch'
 import { CoverResolver, DiskCache } from './covers'
@@ -246,6 +247,7 @@ function main(): void {
         const japanese = ko && settings.get().translateEnabled ? (stores.searchTranslations.get()[ko] ?? null) : null
         return catalog.matchingCodes(request, [...exclude], japanese)
       },
+      released: (codes, since) => catalog.releasedCodes(codes, jpToday(since)),
       emit: () => send(IPC.savedSearches.onChanged),
     })
     catalog.setSearchAlerts(searchAlerts)
@@ -382,6 +384,7 @@ function main(): void {
       // 설정에서 끄면 읽지 않는다 (이미 가져온 기록은 그대로)
       potplayerOn: () => settings.get().potplayerRead,
       qbitConfirm: () => settings.get().qbitConfirm,
+      trashItem: (p) => shell.trashItem(p),
       reportOperation: (entry) => recordOperation(operations, { ...entry, target: 'works' }),
     })
     registerHandlers<VideosApi>(videoChannels, loggedVideoHandlers(videoHandlers(videos, getWin, path.join(userData, DATA.playlistsDir), path.join(toolsDir, 'hfr')), operations))

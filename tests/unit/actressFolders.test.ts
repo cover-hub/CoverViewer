@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Named, WorkSummary } from '@shared/types'
 import type { VideoFile } from '@shared/videoTypes'
-import { findActressFolders, outsideFiles } from '../../src/renderer/src/actressFolders'
+import { actressDestFor, actressDests, findActressFolders, outsideFiles } from '../../src/renderer/src/actressFolders'
 
 let seq = 0
 function file(root: string, dir: string, code: string | null, name = `${code ?? 'clip'}-${++seq}.mp4`): VideoFile {
@@ -97,6 +97,32 @@ describe('배우 폴더 정리 제안', () => {
     const r = findActressFolders(duo, both, new Map([['actress:5', '두부']])).find((f) => f.name === '미카미 유아')!
     expect(r.outside.map((o) => o.code)).toEqual(['SSIS-003'])
     expect(r.shared.map((o) => o.code)).toEqual(['DUO-001'])
+  })
+
+  it('옮길 배우 폴더: 나온 배우의 폴더만, 이미 그 안이거나 드라이브가 빠졌으면 없다', () => {
+    const all = findActressFolders(files, summaries, new Map())
+    const on = () => true
+    const out = files.find((f) => f.code === 'SSIS-003')!
+    expect(actressDestFor(out, all, summaries, on)).toEqual({ dest: { root: 'e', dir: '배우\\미카미 유아' }, name: '미카미 유아' })
+    expect(actressDests([out], all, summaries, on)).toEqual([{ dest: { root: 'e', dir: '배우\\미카미 유아' }, name: '미카미 유아' }])
+    // 배우 폴더의 하위 폴더에 있는 파일은 이미 제자리다
+    expect(
+      actressDestFor(
+        files.find((f) => f.code === 'SSIS-002')!,
+        all,
+        summaries,
+        on,
+      ),
+    ).toBeNull()
+    // 함께 나온 배우의 폴더에 있는 것도 그대로 둔다
+    const duo = file('e', '배우\\아오이', 'DUO-001')
+    const both = new Map(summaries).set('DUO-001', { ...summaries.get('SSIS-001')!, code: 'DUO-001', actresses: [YUA, AOI] })
+    expect(actressDestFor(duo, all, both, on)).toBeNull()
+    // 빠진 드라이브·DVD·배우 폴더가 없는 배우·품번 없는 파일
+    expect(actressDestFor(out, all, summaries, () => false)).toBeNull()
+    expect(actressDestFor({ ...out, dvd: true }, all, summaries, on)).toBeNull()
+    expect(actressDestFor(file('e', '새 폴더', 'MIX-001'), all, summaries, on)).toBeNull()
+    expect(actressDestFor(file('e', '새 폴더', null), all, summaries, on)).toBeNull()
   })
 
   it('배우 폴더로 옮기기: 다른 폴더에만 있는 작품의 파일만 (품번 순서, 분할 순서), 함께 나온 배우의 폴더 것은 빼고', () => {

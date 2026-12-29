@@ -29,6 +29,8 @@ export interface RootScan {
   files: VideoFile[]
   /** 읽지 못한 하위 폴더의 상대 경로. 그 아래는 지난 목록을 유지한다. */
   failedDirs?: string[]
+  /** 폴더 목록에는 있는데 정보를 읽지 못한 파일의 상대 경로. 그 파일은 지난 목록의 것을 유지한다. */
+  failedFiles?: string[]
   ms: number
 }
 
@@ -73,11 +75,15 @@ function readSideInfo(file: string): VideoSideInfo | null {
 }
 
 /** 폴더를 훑어 영상 파일 목록을 만든다. */
-export function walkRoot(root: ScanRoot, opts: Pick<ScanOptions, 'skipDirs'> = {}): { found: Found[]; dirVideos: Map<string, number>; failedDirs: string[] } {
+export function walkRoot(
+  root: ScanRoot,
+  opts: Pick<ScanOptions, 'skipDirs'> = {},
+): { found: Found[]; dirVideos: Map<string, number>; failedDirs: string[]; failedFiles: string[] } {
   const skip = new Set((opts.skipDirs ?? []).map((d) => path.resolve(d).toLowerCase()))
   const found: Found[] = []
   const dirVideos = new Map<string, number>()
   const failedDirs: string[] = []
+  const failedFiles: string[] = []
 
   const walk = (abs: string, rel: string, rule: DirRule | null) => {
     let entries: fs.Dirent[]
@@ -126,13 +132,30 @@ export function walkRoot(root: ScanRoot, opts: Pick<ScanOptions, 'skipDirs'> = {
       }
     }
 
+    const start = found.length
     for (const name of files) {
       if (!VIDEO_EXT.test(name) || PARTIAL_EXT.test(name)) continue
       let st: fs.BigIntStats
       try {
         st = fs.statSync(path.join(abs, name), { bigint: true })
-      } catch {
-        continue
+      } catch (e) {
+        // 목록을 읽은 뒤 지워진 파일(ENOENT)만 없는 것으로 본다. 그 밖의 실패(외장하드 읽기 오류·접근 거부)는 없어진 것이 아니다
+        if ((e as NodeJS.ErrnoException)?.code !== 'ENOENT') {
+          failedFiles.push(rel ? path.join(rel, name) : name)
+          count++
+          continue
+        }
+        // 드라이브가 막 빠졌으면 파일마다 ENOENT가 난다: 폴더도 안 보이면 폴더를 읽지 못한 것으로 한다
+        try {
+          fs.statSync(abs)
+          continue
+        } catch (gone) {
+          if (!rel) throw gone
+          // 이 폴더에서 먼저 읽은 것도 버리고 지난 목록을 통째로 쓴다 (영상 수를 다 못 세어 묶음 폴더의 이름을 품번으로 쓰게 된다)
+          found.length = start
+          failedDirs.push(rel)
+          return
+        }
       }
       if (!st.size) continue
       const side = sideFiles.get(sideInfoKey(name))
@@ -164,7 +187,7 @@ export function walkRoot(root: ScanRoot, opts: Pick<ScanOptions, 'skipDirs'> = {
   }
 
   walk(root.path, '', root.rules[''] ?? null)
-  return { found, dirVideos, failedDirs }
+  return { found, dirVideos, failedDirs, failedFiles }
 }
 
 function review(hit: NameHit, lookup: CatalogLookup, base: string): VideoReview | null {
@@ -240,7 +263,11 @@ export function matchFile(
 export function scanRoot(root: ScanRoot, lookup: CatalogLookup | null, opts: ScanOptions): RootScan {
   const started = Date.now()
   try {
-    const { found, dirVideos, failedDirs } = walkRoot(root, opts)
+    const { found, dirVideos, failedDirs, failedFiles } = walkRoot(root, opts)
+    const errors = [
+      failedDirs.length ? `하위 폴더 ${failedDirs.length}곳을 읽지 못했습니다. 해당 경로의 마지막 정상 목록을 유지합니다: ${failedDirs.slice(0, 4).join(', ')}` : '',
+      failedFiles.length ? `파일 ${failedFiles.length}개의 정보를 읽지 못했습니다. 지난 목록의 것을 유지합니다: ${failedFiles.slice(0, 4).join(', ')}` : '',
+    ].filter(Boolean)
     const files: VideoFile[] = found.map((f) => ({
       id: fileId(root.id, f.rel),
       root: root.id,
@@ -260,7 +287,8 @@ export function scanRoot(root: ScanRoot, lookup: CatalogLookup | null, opts: Sca
       ok: true,
       files,
       failedDirs,
-      error: failedDirs.length ? `하위 폴더 ${failedDirs.length}곳을 읽지 못했습니다. 해당 경로의 마지막 정상 목록을 유지합니다: ${failedDirs.slice(0, 4).join(', ')}` : null,
+      failedFiles,
+      error: errors.length ? errors.join(' / ') : null,
       ms: Date.now() - started,
     }
   } catch (e) {

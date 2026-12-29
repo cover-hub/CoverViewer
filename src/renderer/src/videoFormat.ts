@@ -3,7 +3,7 @@
 import { fileRating } from '@shared/rating'
 import { isNonDmmCode } from '@shared/videoNames'
 import { dirOf } from '@shared/videoPaths'
-import type { WorkSummary } from '@shared/types'
+import type { PlayLabelPart, WorkSummary } from '@shared/types'
 import type { PlayEntry, RenameResult, VideoFile, VideoRootInfo } from '@shared/videoTypes'
 import { MAX_SUBTITLE_SEND, type SubtitleSendResult } from '@shared/videoTypes'
 import { relativeTime } from './util'
@@ -114,9 +114,13 @@ export function workPlayback(owned: Owned | undefined, isOnline: (f: VideoFile) 
   return bestParts(files)
 }
 
-/** 표시와 실행이 같은 파일 목록을 쓴다. 재생목록의 화질이 다르면 각 파일의 화질을 안내한다. */
-export function playbackInfo(files: readonly VideoFile[], direct = false): { action: string; quality: string; text: string; title: string } {
-  if (!files.length) return { action: '재생 불가', quality: '', text: '연결 안 됨', title: '재생할 파일이 있는 드라이브가 연결돼 있지 않습니다' }
+/** 표시와 실행이 같은 파일 목록을 쓴다. 재생목록의 화질이 다르면 각 파일의 화질을 안내한다. short: 카드 ▶ 옆의 짧은 글. 설정 playLabel에서 고른 것(parts)만 쓰고, 모르는 화질은 뺀다. 나머지는 title에 있다 */
+export function playbackInfo(
+  files: readonly VideoFile[],
+  direct = false,
+  parts: readonly PlayLabelPart[] = ['quality'],
+): { action: string; quality: string; text: string; short: string; title: string } {
+  if (!files.length) return { action: '재생 불가', quality: '', text: '연결 안 됨', short: '연결 안 됨', title: '재생할 파일이 있는 드라이브가 연결돼 있지 않습니다' }
   const first = files[0]
   const action = direct ? '그 파일 재생' : files.length > 1 ? `${first.part}부부터 이어 재생` : first.part ? `${first.part}부 재생` : '재생'
   const qualities = [...new Set(files.map((f) => resLabel(f.width, f.height) ?? '화질 모름'))]
@@ -132,7 +136,12 @@ export function playbackInfo(files: readonly VideoFile[], direct = false): { act
     if (missing.length) lines.push(`재생 목록에 없는 부: ${missing.join(', ')}부`)
     lines.push('재생목록은 실제 본 파일을 몰라 작품 재생 횟수·재생 뒤 평점에 넣지 않습니다')
   }
-  return { action, quality, text: `${action} · ${quality} · ${name}`, title: lines.join('\n') }
+  const known = files.some((f) => resLabel(f.width, f.height))
+  const short =
+    [action !== '재생' || parts.includes('action') ? action : null, known && parts.includes('quality') ? quality : null, parts.includes('name') ? name : null]
+      .filter(Boolean)
+      .join(' · ') || action
+  return { action, quality, short, text: `${action} · ${quality} · ${name}`, title: lines.join('\n') }
 }
 
 /**
@@ -173,6 +182,11 @@ export function isFresh(f: VideoFile, ms: number, now = Date.now()): boolean {
 export function playedLabel(p: PlayEntry): string {
   const count = p.count > 1 ? ` · ${p.count}번` : ''
   return p.at ? `마지막 재생 ${relativeTime(p.at)}${count}` : `재생함 (날짜 모름)${count}`
+}
+
+/** 휴지통으로 보내고 지금 없는 작품의 카드 표시: 재생한 적이 있으면 "보고 버림", 없으면 "버림" */
+export function trashedBadge(at: number, play: PlayEntry | undefined): { text: string; title: string } {
+  return { text: play ? '보고 버림' : '버림', title: `휴지통으로 보냄 ${relativeTime(at)}${play ? ` · ${playedLabel(play)}` : ' · 재생 기록 없음'}` }
 }
 
 /** 초 → 1:02:03 */

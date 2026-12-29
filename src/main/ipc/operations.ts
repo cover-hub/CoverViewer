@@ -69,7 +69,9 @@ export function loggedVideoHandlers(h: Handlers<VideosApi>, log: OperationLog): 
       message: '진행 기록만 버렸습니다 (파일은 그대로).',
     })),
     undoCodeNames: loggedOperation(log, '품번 이름 묶음 되돌리기', 'folders', h.undoCodeNames, (r) => fileResultMessage(`되돌림 ${r.undone}개`, r)),
-    trash: loggedOperation(log, '휴지통', 'works', h.trash, (r) => fileResultMessage(`휴지통으로 영상 ${r.trashed}개 · 자막 ${r.subs}개`, r)),
+    trash: loggedOperation(log, '휴지통', 'works', h.trash, (r) =>
+      fileResultMessage(`휴지통으로 영상 ${r.trashed}개 · 자막 ${r.subs}개${r.queued ? ` · 파일이 풀리기를 기다림 ${r.queued}개` : ''}`, r),
+    ),
     dedupe: loggedOperation(log, '중복 정리', 'works', h.dedupe, (r) => fileResultMessage(`${r.name}을 남기고 ${r.trashed}개를 휴지통으로 보냈습니다.`, r)),
     discardDedupeJournal: loggedOperation(log, '중복 정리 진행 기록 버리기', 'works', h.discardDedupeJournal, (message) => ({ level: 'success', message })),
     undoDedupe: loggedOperation(log, '중복 정리 되돌리기', 'folders', h.undoDedupe, () => ({ level: 'success', message: '고른 중복 정리를 되돌렸습니다.' })),

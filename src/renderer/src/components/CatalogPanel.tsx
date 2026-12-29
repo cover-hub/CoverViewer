@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { DUMPS_PAGE } from '@shared/dumps'
 import type { CatalogJob } from '@shared/types'
 import { useApp } from '../store'
 import { errMsg, formatBytes } from '../util'
@@ -53,6 +54,25 @@ export function JobProgress({ job }: { job: CatalogJob }) {
   )
 }
 
+/** 사이트가 앱의 요청을 거부했을 때(403): 브라우저로 받아 파일로 넣는 길 */
+export function BrowserDownloadHint() {
+  const { catalog } = useApp()
+  const actions = useCatalogActions()
+  if (catalog?.checkFailed !== 'blocked') return null
+  const busy = jobBusy(catalog.job)
+  return (
+    <div className="notice">
+      <Icon name="database" size={16} /> 사이트가 앱의 요청을 막고 있습니다. 브라우저에서 맨 위(최신) 파일을 받은 뒤, 압축을 풀지 말고 그대로 가져오세요.
+      <button className="btn small primary" title={DUMPS_PAGE} onClick={() => window.api.app.openExternal(DUMPS_PAGE)}>
+        1. 브라우저에서 받기
+      </button>
+      <button className="btn small" disabled={busy} onClick={() => actions.importFile()}>
+        2. 받은 파일 가져오기
+      </button>
+    </div>
+  )
+}
+
 function useCatalogActions() {
   const { toast } = useApp()
   const run = (fn: () => Promise<void>) => fn().catch((e) => toast(errMsg(e)))
@@ -71,13 +91,16 @@ export function CatalogSetup({ compact = false }: { compact?: boolean }) {
   const busy = jobBusy(job)
   if (compact)
     return (
-      <div className="notice">
-        <Icon name="database" size={16} /> 작품 데이터가 없어 품번 검색만 됩니다.
-        <button className="btn small primary" disabled={busy} onClick={() => actions.update()}>
-          데이터 받기
-        </button>
-        {job && <JobProgress job={job} />}
-      </div>
+      <>
+        <div className="notice">
+          <Icon name="database" size={16} /> 작품 데이터가 없어 품번 검색만 됩니다.
+          <button className="btn small primary" disabled={busy} onClick={() => actions.update()}>
+            데이터 받기
+          </button>
+          {job && <JobProgress job={job} />}
+        </div>
+        <BrowserDownloadHint />
+      </>
     )
   return (
     <section className="setup">
@@ -100,6 +123,7 @@ export function CatalogSetup({ compact = false }: { compact?: boolean }) {
         </button>
       </div>
       {job && <JobProgress job={job} />}
+      <BrowserDownloadHint />
       <p className="muted small">품번은 데이터 없이도 바로 됩니다: SSIS-001 · SSIS-001~050 · 품번 목록 붙여 넣기</p>
     </section>
   )

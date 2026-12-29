@@ -10,7 +10,7 @@ import type { Entities } from './entities'
 import type { HideIndex } from './hide'
 import type { OwnedWorks } from './owned'
 import type { WorkRank } from './rank'
-import { BIG_TERM, ftsPhrase, jpToday, likeArg, MAX_CODES, REL, type Paged, type Row } from './sql'
+import { BIG_TERM, ftsPhrase, jpToday, MAX_CODES, REL, titleWords, type Paged, type Row } from './sql'
 import type { Works } from './works'
 import { SCORE_ALL_MAX, type TasteQueries, type TasteRequest } from './taste'
 
@@ -201,14 +201,14 @@ export class Search {
     const text = prefix ? '' : cleanText(req.text).trim()
     // 숫자만 넣으면 품번 번호에서 찾는다: 500 → SSIS-500, ABP-500 (번호가 같은 것 먼저), 그다음 1500, 5001 …
     const numQuery = !titleOnly && /^\d{1,7}$/.test(text) ? Number(text) : null
-    const words = numQuery === null ? text.split(/\s+/).filter(Boolean) : []
+    const words = numQuery === null ? titleWords(text) : []
     // 한글 낱말은 번역해 둔 한국어 제목에서 찾는다 (낱말 앞부분 일치: 아내 → 아내가).
-    const koWords = words.filter((w) => HANGUL_WORD.test(w))
-    const jaWords = words.filter((w) => !HANGUL_WORD.test(w))
-    const translated = koWords.length && japanese ? japanese.split(/\s+/).filter(Boolean) : []
-    const translatedLong = translated.filter((w) => [...w].length >= 3)
-    const long = jaWords.filter((w) => [...w].length >= 3)
-    const short = jaWords.filter((w) => [...w].length < 3)
+    const koWords = words.filter((w) => HANGUL_WORD.test(w.text)).map((w) => w.text)
+    const jaWords = words.filter((w) => !HANGUL_WORD.test(w.text))
+    const translated = koWords.length && japanese ? titleWords(cleanText(japanese)) : []
+    const translatedLong = translated.filter((w) => w.long)
+    const long = jaWords.filter((w) => w.long)
+    const short = jaWords.filter((w) => !w.long)
     // 두 글자 이하는 제목 색인(3글자 단위)을 못 써서 표 전체를 한 번 훑는다. 품번 번호도 마찬가지.
     // 이때 발매일 색인 순서로 훑으면 작품마다 표를 이리저리 읽어 몇 초가 걸리므로 색인을 끄고 모아서 정렬한다.
     const scanAll =
@@ -221,11 +221,11 @@ export class Search {
       onBase('CAST(b.num AS TEXT) LIKE ?', `%${numQuery}%`)
     }
     if (long.length) {
-      const match = long.map(ftsPhrase).join(' AND ')
+      const match = long.map((w) => ftsPhrase(w.text)).join(' AND ')
       where.push('w.id IN (SELECT rowid FROM work_fts WHERE work_fts MATCH ?)')
       params.push(match)
       // 대표 쪽은 제목 색인을 한 번 더 찾지 않고 그 작품의 제목에서 바로 본다 (색인은 3글자 단위 부분 일치라 같다)
-      for (const w of long) onBase("(b.title_ja LIKE ? ESCAPE '\\' OR b.title_en LIKE ? ESCAPE '\\')", likeArg(w), likeArg(w))
+      for (const w of long) onBase("(b.title_ja LIKE ? ESCAPE '\\' OR b.title_en LIKE ? ESCAPE '\\')", w.like, w.like)
     }
     if (koWords.length) {
       const choices: string[] = []
@@ -245,15 +245,15 @@ export class Search {
         const ja: string[] = []
         if (translatedLong.length) {
           ja.push('w.id IN (SELECT rowid FROM work_fts WHERE work_fts MATCH ?)')
-          titleParams.push(`title_ja : (${translatedLong.map(ftsPhrase).join(' AND ')})`)
+          titleParams.push(`title_ja : (${translatedLong.map((w) => ftsPhrase(w.text)).join(' AND ')})`)
         }
-        for (const w of translated.filter((w) => [...w].length < 3)) {
+        for (const w of translated.filter((w) => !w.long)) {
           ja.push("w.title_ja LIKE ? ESCAPE '\\'")
-          titleParams.push(likeArg(w))
+          titleParams.push(w.like)
         }
         choices.push(`(${ja.join(' AND ')})`)
         baseChoices.push(`(${translated.map(() => "b.title_ja LIKE ? ESCAPE '\\'").join(' AND ')})`)
-        baseTitleParams.push(...translated.map(likeArg))
+        baseTitleParams.push(...translated.map((w) => w.like))
       }
       where.push(choices.length ? `(${choices.join(' OR ')})` : '0')
       params.push(...titleParams)
@@ -264,13 +264,13 @@ export class Search {
       if (titleOnly) {
         const like = (a: string) => `(${a}.title_ja LIKE ? ESCAPE '\\' OR ${a}.title_en LIKE ? ESCAPE '\\')`
         where.push(like('w'))
-        params.push(likeArg(w), likeArg(w))
-        onBase(like('b'), likeArg(w), likeArg(w))
+        params.push(w.like, w.like)
+        onBase(like('b'), w.like, w.like)
       } else {
         const like = (a: string) => `(${a}.title_ja LIKE ? ESCAPE '\\' OR ${a}.title_en LIKE ? ESCAPE '\\' OR ${a}.code LIKE ? ESCAPE '\\')`
         where.push(like('w'))
-        params.push(likeArg(w), likeArg(w), likeArg(w))
-        onBase(like('b'), likeArg(w), likeArg(w), likeArg(w))
+        params.push(w.like, w.like, w.like)
+        onBase(like('b'), w.like, w.like, w.like)
       }
     }
     if (prefix) {

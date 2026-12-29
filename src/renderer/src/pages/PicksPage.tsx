@@ -103,7 +103,17 @@ function TasteTab({ active, mode }: { active: boolean; mode: 'fresh' | 'all' }) 
   /** 새 작품: 새로 들어온 것만 */
   const [onlyNew, setOnlyNew] = useTabValue(scope, 'onlyNew', false)
   const [selectedPage, setPage] = usePage(
-    JSON.stringify([opts, settings.tasteMuted, settings.tasteHidden, settings.tasteBoosted, settings.tasteBoostFactors, settings.hide, settings.torrentTaste, onlyNew]),
+    JSON.stringify([
+      opts,
+      settings.tasteMuted,
+      settings.tasteHidden,
+      settings.tasteBoosted,
+      settings.tasteBoostFactors,
+      settings.hide,
+      settings.torrentTaste,
+      settings.trashedTaste,
+      onlyNew,
+    ]),
   )
   // 취향 요약 접기 (이 PC에서 기억)
   const [profileOpen, setProfileOpen] = useTabValue(scope, 'profileOpen', () => {
@@ -134,6 +144,7 @@ function TasteTab({ active, mode }: { active: boolean; mode: 'fresh' | 'all' }) 
     settings.tasteBoostFactors,
     settings.hide,
     settings.torrentTaste,
+    settings.trashedTaste,
     torrents.scannedAt,
     torrents.folder,
     catalog?.importedAt ?? 0,

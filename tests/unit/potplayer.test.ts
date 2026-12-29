@@ -12,6 +12,7 @@ import {
   appMoves,
   cleanPotState,
   EMPTY_POT,
+  lostRows,
   mergePlayed,
   mergePlayLog,
   ownedFinder,
@@ -21,6 +22,7 @@ import {
   PotPlayerHistory,
   POT_READ_GAP_MS,
   readRememberFiles,
+  REREADS,
   REMEMBER_KEY,
   SAME_VIEWING_MS,
   syncPotPlayer,
@@ -268,6 +270,27 @@ describe('지난번 목록과 견주기', () => {
   })
 })
 
+describe('뒤가 잘린 목록 (lostRows)', () => {
+  const L = (...ps: [string, number][]) => ps
+  const prev = L(['a', 0], ['b', 10], ['c', 20], ['d', 30])
+  it('짧아졌고 뒤가 없으면 빠진 줄을 돌려준다 (앞이 길이 제한으로 함께 빠졌어도, 하나도 안 남았어도)', () => {
+    expect(lostRows(prev, L(['a', 0], ['b', 10]))).toEqual([
+      ['c', 20],
+      ['d', 30],
+    ])
+    expect(lostRows(prev, L(['b', 10], ['c', 20]))).toEqual([['d', 30]])
+    expect(lostRows(prev, [])).toEqual(prev)
+  })
+  it('길이가 그대로면(새로 붙은 만큼 앞이나 중간이 빠짐) 잘린 것이 아니다. 짧아져도 마지막 줄이 있으면 아니다', () => {
+    expect(lostRows(prev, prev)).toEqual([])
+    expect(lostRows(prev, L(['b', 10], ['c', 20], ['d', 30], ['e', 1]))).toEqual([])
+    expect(lostRows(prev, L(['a', 0], ['d', 30], ['e', 1], ['f', 2]))).toEqual([])
+    expect(lostRows(prev, L(['b', 10], ['d', 30]))).toEqual([])
+    // 전부 새것으로 바뀜
+    expect(lostRows(prev, L(['w', 1], ['x', 1], ['y', 1], ['z', 1]))).toEqual([])
+  })
+})
+
 describe('기록 맞추기 (syncPotPlayer)', () => {
   const ssis = video({ id: 's', rel: 'SSIS-001.mp4', name: 'SSIS-001.mp4', code: 'SSIS-001' })
   const part1 = video({ id: 'p1', rel: 'ABP-721 cd1.mp4', name: 'ABP-721 cd1.mp4', code: 'ABP-721', part: 1 })
@@ -349,6 +372,78 @@ describe('기록 맞추기 (syncPotPlayer)', () => {
     )
     expect(again.added).toBe(1)
     expect(again.state.played['IPX-997']).toEqual({ at: t2, count: 1 })
+  })
+
+  it('잘린 목록이 왔다가 온전한 목록이 돌아오면 돌아온 것은 세지 않고, 그새 정말 연 것만 센다 (여러 번 이어 잘려도)', () => {
+    const full: [string, number][] = [
+      [at(ssis), 11],
+      [at(part1), 12],
+      [at(clip), 0],
+      [at(ipx), 14],
+    ]
+    const s0 = run(EMPTY_POT, full, T0).state
+    const base = s0.played
+    const cut = run(s0, full.slice(0, 2), T0 + 10 * HOUR)
+    expect(cut.added).toBe(0)
+    expect(cut.changed).toBe(true)
+    expect(cut.state.missing.map(([, pos]) => pos)).toEqual([0, 14])
+    // 더 짧게 한 번 더, 그다음 일부만 돌아옴
+    const cut2 = run(cut.state, full.slice(0, 1), T0 + 11 * HOUR)
+    expect(cut2.state.missing.map(([, pos]) => pos)).toEqual([12, 0, 14])
+    const part = run(cut2.state, full.slice(0, 3), T0 + 12 * HOUR)
+    expect(part.added).toBe(0)
+    expect(part.state.missing.map(([, pos]) => pos)).toEqual([14])
+    const back = run(part.state, full, T0 + 13 * HOUR)
+    expect(back.added).toBe(0)
+    expect(back.state).toMatchObject({ played: base, log: [], missing: [] })
+
+    // 돌아오는 동안 새로 연 것·다시 열어 뒤로 간 것·위치가 바뀐 것은 센다
+    const again = run(
+      cut.state,
+      [
+        [at(ssis), 11],
+        [at(part1), 12],
+        [at(ipx), 99],
+        [at(clip), 0],
+        [at(part2), 5],
+      ],
+      T0 + 20 * HOUR,
+    )
+    expect(again.state.log.map((e) => (e.kind === 'play' ? e.key : '')).sort()).toEqual(['ABP-721', 'IPX-997', 'file:random clip.mp4|9'])
+    expect(again.state.missing).toEqual([])
+  })
+
+  it('빠진 줄보다 뒤에 있던 것이 돌아오면 앞의 것은 정말 빠진 것이라 잊는다 (나중에 다시 열면 센다)', () => {
+    const s0 = run(
+      EMPTY_POT,
+      [
+        [at(ssis), 1],
+        [at(clip), 2],
+        [at(ipx), 3],
+      ],
+      T0,
+    ).state
+    const cut = run(s0, [[at(ssis), 1]], T0 + HOUR).state
+    const back = run(
+      cut,
+      [
+        [at(ssis), 1],
+        [at(ipx), 3],
+      ],
+      T0 + 2 * HOUR,
+    )
+    expect(back.added).toBe(0)
+    expect(back.state.missing).toEqual([])
+    const reopened = run(
+      back.state,
+      [
+        [at(ssis), 1],
+        [at(ipx), 3],
+        [at(clip), 2],
+      ],
+      T0 + 3 * HOUR,
+    )
+    expect(reopened.added).toBe(1)
   })
 
   it('재생 위치만 바뀐 것: 짝지은 지 6시간 안이면 같은 재생(보는 중), 지나면 다시 본 것', () => {
@@ -478,6 +573,7 @@ describe('앱이 연 재생 기록과 합치기', () => {
         log: [{ kind: 'play', at: 1, key: 'A', code: null, name: 'a', size: 1, root: 'r', src: 'potplayer' }, { kind: 'playlist', at: 2 }, null],
         seen: { A: 3, B: 'x' },
         pending: [['p', 2]],
+        missing: [['m', 4], 5],
       }),
     ).toEqual({
       since: 5,
@@ -486,6 +582,7 @@ describe('앱이 연 재생 기록과 합치기', () => {
       log: [{ kind: 'play', at: 1, key: 'A', code: null, name: 'a', size: 1, root: 'r', src: 'potplayer' }],
       seen: { A: 3 },
       pending: [['p', 2]],
+      missing: [['m', 4]],
     })
   })
 })
@@ -539,21 +636,63 @@ describe('레지스트리 읽기 (가짜 reg.exe)', () => {
     const store = new JsonStore(path.join(dir, 'potplayer.json'), EMPTY_POT, cleanPotState)
     let reads = 0
     let fail = false
-    const h = new PotPlayerHistory(store, async () => {
-      reads++
-      if (fail) throw new Error('reg 실패')
-      return regText([[0, '1=C:\\a.mp4']])
-    })
+    const h = new PotPlayerHistory(
+      store,
+      async () => {
+        reads++
+        if (fail) throw new Error('reg 실패')
+        return regText([[0, '1=C:\\a.mp4']])
+      },
+      () => true,
+      0,
+    )
     const input = () => ({ finder: () => () => null, appPlayed: {}, appLog: [] })
     expect(await h.sync(input, false, T0)).toBe(false)
     expect(store.get().since).toBe(T0)
     expect(await h.sync(input, false, T0 + POT_READ_GAP_MS - 1)).toBe(false)
-    expect(reads).toBe(1)
+    // 처음 읽을 때는 견줄 목록이 없어 한 번 더 읽어 같은지 본다
+    expect(reads).toBe(2)
     fail = true
     expect(await h.sync(input, true, T0 + 1)).toBe(false)
-    expect(reads).toBe(2)
+    expect(reads).toBe(3)
     store.flush()
     expect(await new PotPlayerHistory(store, null).sync(input, true)).toBe(false)
+  })
+
+  it('PotPlayerHistory: 잘린 목록은 다시 읽어 온전한 것을 쓰고, 끝내 잘려 있으면 빠진 줄을 기억한다. 다시 읽을 때 키가 없으면 맞추지 않는다', async () => {
+    const store = new JsonStore(path.join(tmpDir('pot-cut-'), 'potplayer.json'), EMPTY_POT, cleanPotState)
+    const list = (n: number) => regText(Array.from({ length: n }, (_, i): [number, string] => [i, `${i + 1}=C:\\${i}.mp4`]))
+    const replies: (string | null)[] = []
+    let reads = 0
+    const h = new PotPlayerHistory(
+      store,
+      async () => {
+        reads++
+        return replies.length > 1 ? replies.shift()! : replies[0]
+      },
+      () => true,
+      0,
+    )
+    const input = () => ({ finder: () => () => null, appPlayed: {}, appLog: [] })
+    const sync = async (...next: (string | null)[]) => {
+      replies.splice(0, replies.length, ...next)
+      reads = 0
+      await h.sync(input, true, T0)
+      return { reads, list: store.get().list.length, missing: store.get().missing.length }
+    }
+    // 처음: 두 번 이어 같을 때까지
+    expect(await sync(list(3), list(6))).toEqual({ reads: 3, list: 6, missing: 0 })
+    expect(await sync(list(6))).toEqual({ reads: 1, list: 6, missing: 0 })
+    // 쓰는 중이다가 다 씀
+    expect(await sync(list(2), list(4), list(6))).toEqual({ reads: 3, list: 6, missing: 0 })
+    // 비어 있거나 키가 없는 순간: 그대로 둔다
+    expect(await sync(list(1), null)).toEqual({ reads: 2, list: 6, missing: 0 })
+    // 계속 자라기만 하면 정한 횟수까지만
+    expect(await sync(list(1), list(2), list(3), list(4), list(5))).toEqual({ reads: 1 + REREADS, list: 4, missing: 2 })
+    // 두 번 이어 같으면 잘린 채로 받아들인다
+    expect(await sync(list(3))).toEqual({ reads: 2, list: 3, missing: 3 })
+    expect(await sync(list(6))).toEqual({ reads: 1, list: 6, missing: 0 })
+    store.flush()
   })
 
   it('설정에서 끄면 읽지 않고 기록은 그대로, 다시 켜면 읽는다 (기본은 켬)', async () => {
@@ -567,6 +706,7 @@ describe('레지스트리 읽기 (가짜 reg.exe)', () => {
         return regText([[0, '1=C:\\a.mp4']])
       },
       () => on,
+      0,
     )
     const input = () => ({ finder: () => () => null, appPlayed: {}, appLog: [] })
     expect(await h.sync(input, true, T0)).toBe(false)
@@ -575,7 +715,7 @@ describe('레지스트리 읽기 (가짜 reg.exe)', () => {
     // 꺼 둔 동안 읽지 않았으므로 켜자마자 2분을 기다리지 않고 읽는다
     on = true
     await h.sync(input, false, T0 + 1)
-    expect(reads).toBe(1)
+    expect(reads).toBe(2)
     expect(store.get().since).toBe(T0 + 1)
 
     expect(defaultSettings('x').potplayerRead).toBe(true)
@@ -685,7 +825,7 @@ describe('VideoService: PotPlayer에서 바로 연 것도 재생 기록·통계�
       on = false
       list = [...list, [5, path.join(lib, 'IPX-997.mp4')]]
       expect(await svc.syncPotPlayer(true)).toBe(false)
-      expect(reads).toBe(1)
+      expect(reads).toBe(2)
       expect(svc.playedMap()).toEqual({ 'SSIS-001': { at: 0, count: 1 } })
     } finally {
       await svc.close()
